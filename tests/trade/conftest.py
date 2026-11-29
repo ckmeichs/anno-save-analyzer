@@ -29,6 +29,7 @@ def make_inner_filedb(
     *,
     include_npc_island: bool = False,
     route_names: dict[int, str] | None = None,
+    player_guid: int | None = None,
 ) -> bytes:
     """内側 FileDB V3 を組み立てる．
 
@@ -60,6 +61,8 @@ def make_inner_filedb(
         0x8005: "CityName",
         0x8006: "RouteID",
         0x8007: "RouteName",
+        0x8008: "CityNameGuid",
+        0x8009: "OwnerProfile",
     }
     route_names = route_names or {}
 
@@ -104,13 +107,20 @@ def make_inner_filedb(
 
     # プレイヤー保有島の entry
     events.append(("T", 1))  # AreaInfo > <1>
-    events.append(("A", 0x8005, "プレイヤー島".encode("utf-16-le")))  # CityName
+    if player_guid is None:
+        events.append(("A", 0x8005, "プレイヤー島".encode("utf-16-le")))
+    else:
+        events.append(("A", 0x8008, struct.pack("<Q", player_guid)))
+        events.append(("A", 0x8009, struct.pack("<i", 41)))
     events.extend(_trade_subtree())
     events.append(("X",))  # close AreaInfo > <1>
 
     if include_npc_island:
         # NPC 島の entry．CityName 無し，同じ trade 構造．フィルタで除外されるはず．
         events.append(("T", 1))  # AreaInfo > <1>
+        if player_guid is not None:
+            events.append(("A", 0x8008, struct.pack("<Q", player_guid + 1)))
+            events.append(("A", 0x8009, struct.pack("<i", 42)))
         events.extend(_trade_subtree())
         events.append(("X",))  # close NPC entry
 

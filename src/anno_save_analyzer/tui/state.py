@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import zlib
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from anno_save_analyzer.parser.filedb import (
@@ -32,7 +32,7 @@ from anno_save_analyzer.trade import (
 from anno_save_analyzer.trade.aggregate import ItemSummary, RouteSummary
 from anno_save_analyzer.trade.extract import extract_from_outer, load_outer_filedb
 from anno_save_analyzer.trade.models import TradeEvent
-from anno_save_analyzer.trade.sessions import session_locale_key
+from anno_save_analyzer.trade.sessions import ANNO117_PLAYER_PROFILE, session_locale_key
 
 
 @dataclass(frozen=True)
@@ -173,9 +173,24 @@ def load_state(
     )
 
     progress("enumerating islands and routes")
-    islands_by_session = _collect_islands_by_session(inner_payloads, overview.session_ids)
-    routes_by_session = _collect_routes_by_session(inner_payloads, overview.session_ids)
-    storage_by_island = _collect_storage_by_island(inner_payloads)
+    player_profile = ANNO117_PLAYER_PROFILE if title == GameTitle.ANNO_117 else None
+    all_session_ids = tuple(str(i) for i in range(len(inner_payloads)))
+    islands_by_session = _collect_islands_by_session(
+        inner_payloads, all_session_ids, player_profile=player_profile
+    )
+    session_ids = tuple(
+        dict.fromkeys(
+            (*overview.session_ids, *(sid for sid in all_session_ids if islands_by_session[sid]))
+        )
+    )
+    overview = replace(overview, session_ids=session_ids)
+    locale_keys = tuple(
+        session_locale_key(title, int(sid)) if sid.isdigit() else "session.unknown"
+        for sid in session_ids
+    )
+    islands_by_session = {sid: islands_by_session.get(sid, ()) for sid in session_ids}
+    routes_by_session = _collect_routes_by_session(inner_payloads, session_ids)
+    storage_by_island = _collect_storage_by_island(inner_payloads, player_profile=player_profile)
 
     return TuiState(
         save_path=save_path,
@@ -186,7 +201,7 @@ def load_state(
         overview=overview,
         item_summaries=tuple(item_rows),
         route_summaries=tuple(route_rows),
-        session_ids=overview.session_ids,
+        session_ids=session_ids,
         session_locale_keys=locale_keys,
         islands_by_session=islands_by_session,
         routes_by_session=routes_by_session,
@@ -212,14 +227,21 @@ def _load_inner_sessions(save_path: Path) -> list[bytes]:
 
 
 def _collect_islands_by_session(
-    inner_payloads: list[bytes], session_ids: tuple[str, ...]
+    inner_payloads: list[bytes],
+    session_ids: tuple[str, ...],
+    *,
+    player_profile: int | None = None,
 ) -> dict[str, tuple[PlayerIsland, ...]]:
     """プリロード済 inner payloads からプレイヤー保有島を sid 別に列挙．"""
     if not session_ids:
         return {}
     by_extracted_sid = {str(i): inner for i, inner in enumerate(inner_payloads)}
     return {
-        sid: list_player_islands(by_extracted_sid[sid])
+        sid: (
+            list_player_islands(by_extracted_sid[sid], player_profile=player_profile)
+            if player_profile is not None
+            else list_player_islands(by_extracted_sid[sid])
+        )
         if sid.isdigit() and sid in by_extracted_sid
         else ()
         for sid in session_ids
@@ -243,6 +265,8 @@ def _collect_routes_by_session(
 
 def _collect_storage_by_island(
     inner_payloads: list[bytes],
+    *,
+    player_profile: int | None = None,
 ) -> dict[str, tuple[IslandStorageTrend, ...]]:
     """プリロード済 inner payloads 横断で島別 StorageTrends を集める．
 
@@ -254,6 +278,6 @@ def _collect_storage_by_island(
     for inner in inner_payloads:
         if not inner:
             continue
-        for t in list_storage_trends(inner):
+        for t in list_storage_trends(inner, player_profile=player_profile):
             aggregated.setdefault(t.island_name, []).append(t)
     return {name: tuple(items) for name, items in aggregated.items()}

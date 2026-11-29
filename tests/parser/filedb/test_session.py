@@ -142,6 +142,31 @@ class TestListPlayerIslands:
         assert islands[0] == PlayerIsland(city_name="大阪民国")
         assert islands[1] == PlayerIsland(city_name="ジョウト地方")
 
+    def test_guid_islands_require_matching_owner(self) -> None:
+        inner = minimal_v3(
+            tags={2: "AreaInfo"},
+            attribs={0x8001: "CityNameGuid", 0x8002: "OwnerProfile"},
+            events=[
+                ("T", 2),
+                ("T", 1),
+                ("A", 0x8002, struct.pack("<i", 41)),
+                ("A", 0x8001, struct.pack("<Q", 0xA000000000000123)),
+                ("X",),
+                ("T", 1),
+                ("A", 0x8001, struct.pack("<Q", 0xA000000000000456)),
+                ("A", 0x8002, struct.pack("<i", 42)),
+                ("X",),
+                ("T", 1),
+                ("A", 0x8001, struct.pack("<Q", 0xA000000000000789)),
+                ("X",),
+                ("X",),
+            ],
+        )
+        assert list_player_islands(inner) == ()
+        assert list_player_islands(inner, player_profile=41) == (
+            PlayerIsland(city_name="Island GUID 11529215046068470051"),
+        )
+
     def test_empty_session_returns_empty(self) -> None:
         assert list_player_islands(b"") == ()
 

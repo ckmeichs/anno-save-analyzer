@@ -58,7 +58,13 @@ This project peels every layer natively in Python and turns the raw trade events
 - **RDA V2.2** container parser (clean-room port of [@lysannschlegel/RDAExplorer](https://github.com/lysannschlegel/RDAExplorer)). Handles both `.a7s` and `.a8s`.
 - **FileDB V3** streaming DOM with tag/attrib dictionaries, recursive `SessionData` extraction, AreaManager/island enumeration.
 - **Anno 117 interpreter** for `PassiveTrade > History > {TradeRouteEntries,PassiveTradeEntries}` and `ConstructionAI > TradeRoute > TradeRoutes` (idle route enumeration).
-- NPC-vs-NPC trades filtered out via the `AreaInfo > CityName` gate.
+- NPC-vs-NPC trades filtered out using island names or an explicit player profile.
+- Newer Anno 117 saves can use `CityNameGuid` instead of `CityName`. The CLI
+  and TUI include islands whose `OwnerProfile` is 41 and show unresolved names
+  as `Island GUID <id>`. This profile was observed in single-player saves;
+  multiplayer ownership and GUID-to-name resolution are not yet established.
+  Library callers using `list_player_islands` or `list_storage_trends` directly
+  can pass `player_profile=41` for these saves.
 
 ### Data pipeline
 

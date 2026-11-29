@@ -61,6 +61,21 @@ class TestBuildOverview:
 
 
 class TestLoadState:
+    def test_guid_islands_and_session_without_trades_are_visible(self, tmp_path: Path) -> None:
+        from anno_save_analyzer.tui.state import load_state
+        from tests.trade.conftest import make_inner_filedb, make_save_file
+
+        with_trades = make_inner_filedb({"route": [(1, 100, 1, 0)]}, player_guid=123)
+        without_trades = make_inner_filedb({}, player_guid=456)
+        save = tmp_path / "save.bin"
+        save.write_bytes(make_save_file([with_trades, without_trades]))
+        state = load_state(save, title=GameTitle.ANNO_117)
+        assert state.session_ids == ("0", "1")
+        assert state.overview.session_ids == ("0", "1")
+        assert state.islands_by_session["0"][0].city_name == "Island GUID 123"
+        assert state.islands_by_session["1"][0].city_name == "Island GUID 456"
+        assert state.events[0].island_name == "Island GUID 123"
+
     def test_loads_default_dictionary_when_items_omitted(self, tui_state) -> None:
         # tui_state fixture が items 渡してるので別 case で items=None を踏む
         from anno_save_analyzer.tui.state import load_state as ls

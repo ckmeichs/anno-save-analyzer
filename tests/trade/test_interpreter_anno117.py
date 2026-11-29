@@ -39,6 +39,24 @@ class TestSelectInterpreter:
 
 
 class TestAnno117ExtractionFromSyntheticDOM:
+    def test_guid_island_includes_player_and_excludes_npc(self) -> None:
+        inner = make_inner_filedb(
+            {"passive": [(32777, 2142, -3, 156)]},
+            include_npc_island=True,
+            player_guid=123,
+        )
+        outer = wrap_as_outer([inner])
+        section = parse_tag_section(outer, detect_version(outer))
+        triples = list(Anno117Interpreter().find_traded_goods(outer, section))
+        assert len(triples) == 1
+        assert triples[0].context.island_name == "Island GUID 123"
+
+    def test_anno1800_does_not_assume_anno117_player_profile(self) -> None:
+        inner = make_inner_filedb({"route": [(1, 100, 1, 0)]}, player_guid=123)
+        outer = wrap_as_outer([inner])
+        section = parse_tag_section(outer, detect_version(outer))
+        assert list(select_interpreter(GameTitle.ANNO_1800).find_traded_goods(outer, section)) == []
+
     def test_route_kind_assigns_route_id_only(self) -> None:
         inner = make_inner_filedb(
             {"route": [(41, 2088, 5, 0), (41, 2073, -2, 0)]},

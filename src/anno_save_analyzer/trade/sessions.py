@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from .models import GameTitle
 
+ANNO117_PLAYER_PROFILE = 41
+
 # title → tuple of session keys (in extraction order)．
 # locale yaml の `session.<title>.<key>` を引いて display 名を得る．
 SESSION_KEYS: dict[GameTitle, tuple[str, ...]] = {

@@ -90,6 +90,40 @@ def _build_storage_fixture(
     return minimal_v3(tags=tags, attribs=attribs, events=events)
 
 
+def test_guid_island_storage_requires_matching_owner() -> None:
+    events: list[Event] = [("T", 5)]
+    for owner in (41, 42):
+        events.extend(
+            [
+                ("T", 1),
+                ("A", 0x8005, struct.pack("<Q", 123 + owner)),
+                ("A", 0x8006, struct.pack("<i", owner)),
+                ("T", 4),
+                ("T", 3),
+                *_trend_entry(product_guid=2063, samples=[10, 5]),
+                ("X",),
+                ("X",),
+                ("X",),
+            ]
+        )
+    events.append(("X",))
+    inner = minimal_v3(
+        tags={2: "Points", 3: "StorageTrends", 4: "AreaEconomy", 5: "AreaInfo"},
+        attribs={
+            0x8001: "LastPointTime",
+            0x8002: "Estimation",
+            0x8003: "capacity",
+            0x8004: "size",
+            0x8005: "CityNameGuid",
+            0x8006: "OwnerProfile",
+        },
+        events=events,
+    )
+    assert list_storage_trends(inner) == ()
+    trends = list_storage_trends(inner, player_profile=41)
+    assert [(t.island_name, t.latest) for t in trends] == [("Island GUID 164", 5)]
+
+
 class TestListStorageTrendsHappy:
     def test_extracts_trends_for_player_island(self) -> None:
         inner = _build_storage_fixture(

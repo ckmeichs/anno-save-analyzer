@@ -24,8 +24,10 @@ from anno_save_analyzer.parser.filedb import (
     iter_dom,
     parse_tag_section,
 )
+from anno_save_analyzer.parser.filedb.session import IslandIdentity
 
 from ..models import GameTitle, PartnerKind
+from ..sessions import ANNO117_PLAYER_PROFILE
 from .base import ExtractionContext, GameInterpreter, RawTradedGoodTriple
 
 _HISTORY_PARENT_TAG = "History"
@@ -34,7 +36,6 @@ _TRADE_ROUTE_ENTRIES = "TradeRouteEntries"
 _PASSIVE_TRADE_ENTRIES = "PassiveTradeEntries"
 _TRADED_GOODS_TAG = "TradedGoods"
 _AREA_INFO_TAG = "AreaInfo"
-_CITY_NAME_ATTRIB = "CityName"
 
 # 親階層の attrib name 候補．実測（rev 5 W-1 spike + 続報）に基づく．
 # Anno 117 では `Trader` という同名 attrib が文脈によって意味を変える：
@@ -69,10 +70,13 @@ class Anno117Interpreter(GameInterpreter):
         for session_idx, inner in enumerate(sessions):
             if not inner:
                 continue
-            yield from _walk_inner_session(inner, session_idx)
+            profile = ANNO117_PLAYER_PROFILE if self.title == GameTitle.ANNO_117 else None
+            yield from _walk_inner_session(inner, session_idx, player_profile=profile)
 
 
-def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoodTriple]:
+def _walk_inner_session(
+    inner: bytes, session_idx: int, *, player_profile: int | None = None
+) -> Iterator[RawTradedGoodTriple]:
     inner_version = detect_version(inner)
     inner_section = parse_tag_section(inner, inner_version)
 
@@ -88,12 +92,12 @@ def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoo
     current_triple: dict[str, int | None] = _empty_triple()
     pending_kind: PartnerKind = "unknown"
 
-    # AreaInfo > <1> 単位で「プレイヤー保有島か」を track．CityName attrib を持つ
-    # entry 配下の TradedGoods だけ yield することで NPC 同士の取引を除外する．
+    # Track player island identity while walking each AreaInfo entry.
     in_area_info_depth = -1  # AreaInfo タグに入った時点の tag_stack 長
     area_entry_depth = -1  # 直下 <1> エントリの tag_stack 長
     in_player_island = False
     current_island_name: str | None = None  # 現在の AreaInfo entry の CityName
+    identity = IslandIdentity(player_profile)
 
     # TradedGoods が置かれる「inner <1> エントリ」の深さ．ここに Trader /
     # ExecutionTime / RouteID 等の attribs が載る．ただし順序的に TradedGoods
@@ -122,6 +126,7 @@ def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoo
                 area_entry_depth = len(tag_stack)
                 in_player_island = False
                 current_island_name = None
+                identity = IslandIdentity(player_profile)
 
             if name == _TRADED_GOODS_TAG:
                 kind = _classify_parent(tag_stack)
@@ -145,22 +150,10 @@ def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoo
             if attrib_stack:
                 attrib_stack[-1][ev.name or f"<{ev.id_}>"] = ev.content
 
-            # AreaInfo > <1> 直下に CityName があるならプレイヤー保有島と判定．
-            # UTF-16-LE で末尾 null を剥いて島名として保持．書記長の save では
-            # "​スターリングラード" のように先頭に U+200B (zero-width space) が混ざる
-            # ケースが実測されたため strip 対象に含める．
-            if (
-                area_entry_depth >= 0
-                and len(tag_stack) == area_entry_depth
-                and ev.name == _CITY_NAME_ATTRIB
-            ):
-                in_player_island = True
-                current_island_name = (
-                    ev.content.decode("utf-16-le", errors="replace")
-                    .rstrip("\x00")
-                    .replace("\u200b", "")
-                    .strip()
-                )
+            if area_entry_depth >= 0 and len(tag_stack) == area_entry_depth:
+                identity.observe(ev.name, ev.content)
+                current_island_name = identity.player_name
+                in_player_island = current_island_name is not None
 
             if in_traded_goods and traded_goods_depth >= 1:
                 # TradedGoods 直下の child (<1>) 配下に GoodGuid / GoodAmount / TotalPrice

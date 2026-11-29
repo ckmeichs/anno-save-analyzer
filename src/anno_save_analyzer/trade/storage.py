@@ -13,7 +13,7 @@ StorageTrends`` 階層で **物資ごとの 120 サンプル固定 ring buffer**
 ## DOM 構造 (実測)
 
 ```
-AreaInfo > <1> (player island, CityName を持つ)
+AreaInfo > <1> (player island, CityName or CityNameGuid + OwnerProfile)
     └─ AreaEconomy
         └─ StorageTrends
             └─ <ProductGUID> (anonymous attrib, i32)
@@ -44,12 +44,12 @@ from anno_save_analyzer.parser.filedb import (
     iter_dom,
     parse_tag_section,
 )
+from anno_save_analyzer.parser.filedb.session import IslandIdentity
 
 _AREA_INFO_TAG = "AreaInfo"
 _AREA_ECONOMY_TAG = "AreaEconomy"
 _STORAGE_TRENDS_TAG = "StorageTrends"
 _POINTS_TAG = "Points"
-_CITY_NAME_ATTRIB = "CityName"
 _LAST_POINT_TIME_ATTRIB = "LastPointTime"
 
 
@@ -127,20 +127,20 @@ class IslandStorageTrend(BaseModel):
         return self.points.peak
 
 
-def list_storage_trends(inner_session: bytes) -> tuple[IslandStorageTrend, ...]:
-    """内側 Session FileDB から島 × 物資の時系列を全件抽出．
-
-    プレイヤー保有島 (``AreaInfo > <1>`` 直下に ``CityName`` attrib を持つもの)
-    のみ対象．NPC 島の StorageTrends は CityName ゲートで除外．
-    """
+def list_storage_trends(
+    inner_session: bytes, *, player_profile: int | None = None
+) -> tuple[IslandStorageTrend, ...]:
+    """Extract named-island trends, optionally including GUID islands owned by a profile."""
     if not inner_session:
         return ()
     version = detect_version(inner_session)
     section = parse_tag_section(inner_session, version)
-    return tuple(_iter_trends(inner_session, version, section))
+    return tuple(_iter_trends(inner_session, version, section, player_profile))
 
 
-def _iter_trends(inner: bytes, version, section: TagSection) -> Iterator[IslandStorageTrend]:
+def _iter_trends(
+    inner: bytes, version, section: TagSection, player_profile: int | None
+) -> Iterator[IslandStorageTrend]:
     tag_ids = _resolve_tag_ids(section)
     if tag_ids is None:
         return
@@ -149,7 +149,7 @@ def _iter_trends(inner: bytes, version, section: TagSection) -> Iterator[IslandS
     stack: list[int] = []
     in_area_info_depth: int | None = None
     entry_depth: int | None = None
-    city_name: str | None = None
+    identity = IslandIdentity(player_profile)
     in_area_economy_depth: int | None = None
     in_storage_trends_depth: int | None = None
     current_guid: int | None = None
@@ -173,7 +173,7 @@ def _iter_trends(inner: bytes, version, section: TagSection) -> Iterator[IslandS
                 and depth == in_area_info_depth + 1
             ):
                 entry_depth = depth
-                city_name = None
+                identity = IslandIdentity(player_profile)
             elif (
                 ev.id_ == area_economy_id
                 and entry_depth is not None
@@ -207,17 +207,8 @@ def _iter_trends(inner: bytes, version, section: TagSection) -> Iterator[IslandS
             continue
 
         if ev.kind is EventKind.ATTRIB:
-            if (
-                entry_depth is not None
-                and len(stack) == entry_depth
-                and ev.name == _CITY_NAME_ATTRIB
-            ):
-                city_name = (
-                    ev.content.decode("utf-16-le", errors="replace")
-                    .rstrip("\x00")
-                    .replace("\u200b", "")
-                    .strip()
-                )
+            if entry_depth is not None and len(stack) == entry_depth:
+                identity.observe(ev.name, ev.content)
             elif (
                 in_storage_trends_depth is not None
                 and len(stack) == in_storage_trends_depth
@@ -248,13 +239,13 @@ def _iter_trends(inner: bytes, version, section: TagSection) -> Iterator[IslandS
         if in_trend_entry_depth is not None and closing_depth == in_trend_entry_depth:
             # trend entry close: プレイヤー島 (city_name) かつ GUID 既知なら yield
             if (
-                city_name
+                identity.player_name
                 and current_guid is not None
                 and current_points_capacity is not None
                 and current_points_size is not None
             ):
                 yield IslandStorageTrend(
-                    island_name=city_name,
+                    island_name=identity.player_name,
                     product_guid=current_guid,
                     last_point_tick=current_last_point,
                     estimation=current_estimation,
@@ -272,7 +263,6 @@ def _iter_trends(inner: bytes, version, section: TagSection) -> Iterator[IslandS
             in_area_economy_depth = None
         if entry_depth is not None and closing_depth == entry_depth:
             entry_depth = None
-            city_name = None
         if in_area_info_depth is not None and closing_depth == in_area_info_depth:
             in_area_info_depth = None
         stack.pop()
