@@ -51,14 +51,18 @@ Anno のセーブはマトリョーシカ構造:
 - `trade list <save>` — 全 TradeEvent を JSON で吐く (`--island` / `--session` フィルタ対応)
 - `trade summary <save> --by item|route` — 集計 (同フィルタ対応)
 - `trade diff <before> <after>` — 2 セーブ間 added / removed / changed / unchanged
+- `ships <save> --config-rda <path> --locale de` — Anno 117 の全船を名前・所有者 ID・所有者名・現在のルート ID と共に JSON 出力．所有者は船または `MetaID` の記録から取得．ゲームの `maindata/config.rda` が必要．`--locale` は `en` / `de` / `ja`．不明な所有者，未解決の名前，ルート ID がない場合は `null`．ルート ID の対応付けは同じ所有者の範囲で行う．
+- `user-texts <save>` — Anno 117 のセーブ内の表示テキストを JSON 出力．`key` は保存順の 8 バイトを 16 進表記，`text` は表示テキスト．島・船などの名前やゲーム生成名が混在し，分類や島への対応付けは行わない．異なるキーの同名は別々に出力する．
 - `tui <save>` — TUI 起動
+
+`OwnerProfile` で島の所有者を示すセーブでは，`trade list` / `summary` / `diff` および `tui` にローカルプレイヤーの ID を `--player-id <ID>` で指定する．ID はセーブごとに異なり，推測できない場合はエラーを出す．従来の `CityName` 形式では指定不要．Python API の対応引数は `player_id` と `locale`．元の島名は指定言語を優先し，未収録なら英語にフォールバックする．TUI の島名の言語は読み込み時に決まる．
 
 ### Parser
 
 - **RDA V2.2** コンテナ parser ([@lysannschlegel/RDAExplorer](https://github.com/lysannschlegel/RDAExplorer) の clean-room port)．`.a7s` / `.a8s` 両対応．
 - **FileDB V3** streaming DOM + tag/attrib 辞書，SessionData 再帰抽出，AreaManager / 島列挙．
 - **Anno 117 interpreter** for `PassiveTrade > History > {TradeRouteEntries,PassiveTradeEntries}` と `ConstructionAI > TradeRoute > TradeRoutes` (idle route 含む)．
-- NPC 同士の取引は `AreaInfo > CityName` ゲートで除外．
+- NPC 同士の取引は旧形式では `AreaInfo > CityName`，新形式では指定した所有者 ID で除外．
 
 ### データパイプライン
 

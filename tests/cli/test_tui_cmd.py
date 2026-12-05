@@ -9,7 +9,7 @@ from unittest.mock import patch
 from typer.testing import CliRunner
 
 from anno_save_analyzer.cli import app
-from tests.trade.conftest import make_inner_filedb, wrap_as_outer
+from tests.trade.conftest import make_inner_filedb, make_profiled_inner, wrap_as_outer
 
 runner = CliRunner()
 
@@ -22,6 +22,20 @@ def _make_save(tmp_path: Path) -> Path:
 
 
 class TestTuiCommand:
+    def test_tui_passes_profile_and_locale_to_extraction(self, tmp_path: Path) -> None:
+        from anno_save_analyzer.tui.state import load_state
+
+        save = tmp_path / "profiled.bin"
+        save.write_bytes(wrap_as_outer([make_profiled_inner(order="after_trade")]))
+        with (
+            patch("anno_save_analyzer.tui.TradeApp.run"),
+            patch("anno_save_analyzer.tui.state.load_state", wraps=load_state) as load,
+        ):
+            result = runner.invoke(app, ["tui", str(save), "--player-id", "77", "--locale", "ja"])
+        assert result.exit_code == 0, result.output
+        assert load.call_args.kwargs["player_id"] == 77
+        assert load.call_args.kwargs["locale"] == "ja"
+
     def test_tui_shows_friendly_error_when_textual_missing(self, tmp_path: Path) -> None:
         save = _make_save(tmp_path)
         original_import = builtins.__import__

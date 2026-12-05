@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Iterable
 from enum import StrEnum
 from pathlib import Path
@@ -20,6 +21,7 @@ from anno_save_analyzer.trade import (
     extract,
 )
 from anno_save_analyzer.trade.aggregate import filter_events
+from anno_save_analyzer.trade.interpreter.anno117 import PlayerIdRequiredError
 from anno_save_analyzer.trade.models import TradeEvent
 
 trade_app = typer.Typer(help="Inspect trade activity inside a save file.")
@@ -60,13 +62,23 @@ def _load_dictionary(title: GameTitle, locale: str) -> ItemDictionary:
     return ItemDictionary.load(title, locales=locales)
 
 
-def _events(save: Path, title: GameTitle, locale: str) -> Iterable[TradeEvent]:
+def _events(
+    save: Path, title: GameTitle, locale: str, player_id: int | None
+) -> Iterable[TradeEvent]:
     items = _load_dictionary(title, locale)
-    return extract(save, title=title, items=items)
+    try:
+        yield from extract(save, title=title, items=items, locale=locale, player_id=player_id)
+    except PlayerIdRequiredError as exc:
+        raise typer.BadParameter(str(exc)) from exc
 
 
 def _emit_json(payload: object) -> None:
-    typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    try:
+        text.encode(sys.stdout.encoding or "ascii")
+    except UnicodeEncodeError:
+        text = json.dumps(payload, ensure_ascii=True, indent=2)
+    typer.echo(text)
 
 
 @trade_app.command("list")
@@ -76,6 +88,9 @@ def list_trades(
         GameTitleArg, typer.Option("--title", help="Game title.")
     ] = GameTitleArg.ANNO_117,
     locale: Annotated[str, typer.Option("--locale", help="Display locale.")] = "en",
+    player_id: Annotated[
+        int | None, typer.Option("--player-id", help="Local player participant/profile ID.")
+    ] = None,
     session: Annotated[
         str | None, typer.Option("--session", help="Filter by session id (e.g. '0' / '1').")
     ] = None,
@@ -89,7 +104,9 @@ def list_trades(
     """List every TradeEvent extracted from SAVE."""
     _ensure_format_supported(fmt)
     title_v = title.to_title()
-    events = filter_events(_events(save, title_v, locale), session=session, island=island)
+    events = filter_events(
+        _events(save, title_v, locale, player_id), session=session, island=island
+    )
     payload = [
         {
             "timestamp_tick": ev.timestamp_tick,
@@ -110,6 +127,7 @@ def list_trades(
                 else None
             ),
             "route_id": ev.route_id,
+            "route_name": ev.route_name,
             "session_id": ev.session_id,
             "island_name": ev.island_name,
             "source_method": ev.source_method,
@@ -127,6 +145,9 @@ def summary(
         GameTitleArg, typer.Option("--title", help="Game title.")
     ] = GameTitleArg.ANNO_117,
     locale: Annotated[str, typer.Option("--locale", help="Display locale.")] = "en",
+    player_id: Annotated[
+        int | None, typer.Option("--player-id", help="Local player participant/profile ID.")
+    ] = None,
     session: Annotated[
         str | None, typer.Option("--session", help="Filter by session id (e.g. '0' / '1').")
     ] = None,
@@ -140,7 +161,7 @@ def summary(
     """Summarise trades by item or by route."""
     _ensure_format_supported(fmt)
     title_v = title.to_title()
-    events = _events(save, title_v, locale)
+    events = _events(save, title_v, locale, player_id)
     if by is SummaryAxis.ITEM:
         item_rows = by_item(events, session=session, island=island)
         _emit_json(
@@ -165,6 +186,7 @@ def summary(
         [
             {
                 "route_id": s.route_id,
+                "route_name": s.route_name,
                 "partner_kind": s.partner_kind,
                 "bought": s.bought,
                 "sold": s.sold,
@@ -186,6 +208,9 @@ def diff(
         GameTitleArg, typer.Option("--title", help="Game title.")
     ] = GameTitleArg.ANNO_117,
     locale: Annotated[str, typer.Option("--locale", help="Display locale.")] = "en",
+    player_id: Annotated[
+        int | None, typer.Option("--player-id", help="Local player participant/profile ID.")
+    ] = None,
     session: Annotated[
         str | None, typer.Option("--session", help="Filter by session id (e.g. '0' / '1').")
     ] = None,
@@ -206,8 +231,8 @@ def diff(
     """Diff trade activity between BEFORE and AFTER save files."""
     _ensure_format_supported(fmt)
     title_v = title.to_title()
-    before_events = list(_events(before, title_v, locale))
-    after_events = list(_events(after, title_v, locale))
+    before_events = list(_events(before, title_v, locale, player_id))
+    after_events = list(_events(after, title_v, locale, player_id))
     if by is SummaryAxis.ITEM:
         rows = diff_by_item(before_events, after_events, session=session, island=island)
         if not show_unchanged:

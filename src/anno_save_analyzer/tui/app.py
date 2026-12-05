@@ -96,8 +96,9 @@ class TradeApp(App[None]):
         *,
         title: GameTitle = GameTitle.ANNO_117,
         locale: str = "en",
+        player_id: int | None = None,
     ) -> TradeApp:
-        state = load_state(Path(save_path), title=title, locale=locale)
+        state = load_state(Path(save_path), title=title, locale=locale, player_id=player_id)
         return cls(state)
 
     def on_mount(self) -> None:

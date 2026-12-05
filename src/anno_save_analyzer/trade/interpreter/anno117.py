@@ -25,6 +25,7 @@ from anno_save_analyzer.parser.filedb import (
     parse_tag_section,
 )
 
+from ..city_names import lookup_city_name
 from ..models import GameTitle, PartnerKind
 from .base import ExtractionContext, GameInterpreter, RawTradedGoodTriple
 
@@ -35,6 +36,8 @@ _PASSIVE_TRADE_ENTRIES = "PassiveTradeEntries"
 _TRADED_GOODS_TAG = "TradedGoods"
 _AREA_INFO_TAG = "AreaInfo"
 _CITY_NAME_ATTRIB = "CityName"
+_OWNER_PROFILE_ATTRIB = "OwnerProfile"
+_CITY_NAME_GUID_ATTRIB = "CityNameGuid"
 
 # 親階層の attrib name 候補．実測（rev 5 W-1 spike + 続報）に基づく．
 # Anno 117 では `Trader` という同名 attrib が文脈によって意味を変える：
@@ -54,10 +57,18 @@ _TIMESTAMP_ATTRIB_CANDIDATES = (
 )
 
 
+class PlayerIdRequiredError(ValueError):
+    """The save does not identify which owner is the local player."""
+
+
 class Anno117Interpreter(GameInterpreter):
     """Anno 117 用 trade extractor．"""
 
     title = GameTitle.ANNO_117
+
+    def __init__(self, *, locale: str = "en", player_id: int | None = None) -> None:
+        self.locale = locale
+        self.player_id = player_id
 
     def find_traded_goods(
         self,
@@ -69,12 +80,43 @@ class Anno117Interpreter(GameInterpreter):
         for session_idx, inner in enumerate(sessions):
             if not inner:
                 continue
-            yield from _walk_inner_session(inner, session_idx)
+            yield from _walk_inner_session(
+                inner, session_idx, locale=self.locale, player_id=self.player_id
+            )
 
 
-def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoodTriple]:
+def _area_attributes(inner: bytes, section: TagSection) -> list[dict[str, bytes]]:
+    """Collect direct island attributes before processing their trade subtrees."""
+    stack: list[str] = []
+    area_depth = -1
+    entry_depth = -1
+    entries: list[dict[str, bytes]] = []
+    for event in iter_dom(inner, detect_version(inner), tag_section=section):
+        if event.kind is EventKind.TAG:
+            stack.append(event.name or f"<{event.id_}>")
+            if stack[-1] == _AREA_INFO_TAG and area_depth < 0:
+                area_depth = len(stack)
+            elif area_depth >= 0 and entry_depth < 0 and len(stack) == area_depth + 1:
+                entry_depth = len(stack)
+                entries.append({})
+        elif event.kind is EventKind.ATTRIB and entry_depth >= 0 and len(stack) == entry_depth:
+            if event.name in (_CITY_NAME_ATTRIB, _OWNER_PROFILE_ATTRIB, _CITY_NAME_GUID_ATTRIB):
+                entries[-1][event.name] = event.content
+        elif event.kind is EventKind.TERMINATOR and stack:
+            if len(stack) == entry_depth:
+                entry_depth = -1
+            if len(stack) == area_depth:
+                area_depth = -1
+            stack.pop()
+    return entries
+
+
+def _walk_inner_session(
+    inner: bytes, session_idx: int, *, locale: str = "en", player_id: int | None = None
+) -> Iterator[RawTradedGoodTriple]:
     inner_version = detect_version(inner)
     inner_section = parse_tag_section(inner, inner_version)
+    areas = _area_attributes(inner, inner_section)
 
     # tag stack（名前ベース）
     tag_stack: list[str] = []
@@ -88,12 +130,14 @@ def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoo
     current_triple: dict[str, int | None] = _empty_triple()
     pending_kind: PartnerKind = "unknown"
 
-    # AreaInfo > <1> 単位で「プレイヤー保有島か」を track．CityName attrib を持つ
-    # entry 配下の TradedGoods だけ yield することで NPC 同士の取引を除外する．
+    # AreaInfo attributes are collected before the walk so their order does not
+    # affect ownership or the name attached to trade events.
     in_area_info_depth = -1  # AreaInfo タグに入った時点の tag_stack 長
     area_entry_depth = -1  # 直下 <1> エントリの tag_stack 長
+    area_index = -1  # AreaInfo 内の <1> エントリ通し番号
     in_player_island = False
     current_island_name: str | None = None  # 現在の AreaInfo entry の CityName
+    unknown_owner = False
 
     # TradedGoods が置かれる「inner <1> エントリ」の深さ．ここに Trader /
     # ExecutionTime / RouteID 等の attribs が載る．ただし順序的に TradedGoods
@@ -120,11 +164,43 @@ def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoo
             ):
                 # 新しい AreaInfo > <1> エントリ開始
                 area_entry_depth = len(tag_stack)
-                in_player_island = False
-                current_island_name = None
+                area_index += 1
+                area = areas[area_index]
+                city_raw = area.get(_CITY_NAME_ATTRIB)
+                owner_raw = area.get(_OWNER_PROFILE_ATTRIB)
+                if owner_raw is not None and len(owner_raw) != 4:
+                    raise ValueError("OwnerProfile must contain a 4-byte participant ID")
+                owner = _read_int32(owner_raw) if owner_raw is not None else None
+                unknown_owner = owner is not None and player_id is None and city_raw is None
+                in_player_island = (
+                    owner == player_id
+                    if owner is not None and player_id is not None
+                    else city_raw is not None
+                )
+                current_island_name = (
+                    city_raw.decode("utf-16-le", errors="replace")
+                    .rstrip("\x00")
+                    .replace("\u200b", "")
+                    .strip()
+                    if city_raw is not None
+                    else None
+                )
+                if in_player_island and city_raw is None:
+                    guid_raw = area.get(_CITY_NAME_GUID_ATTRIB)
+                    if guid_raw is not None and len(guid_raw) != 8:
+                        raise ValueError("CityNameGuid must contain an 8-byte text ID")
+                    guid = _read_int64(guid_raw) if guid_raw is not None else None
+                    resolved = lookup_city_name(guid, locale) if guid is not None else None
+                    if resolved is None and guid is not None and locale != "en":
+                        resolved = lookup_city_name(guid, "en")
+                    current_island_name = resolved or f"Island {area_index}"
 
             if name == _TRADED_GOODS_TAG:
                 kind = _classify_parent(tag_stack)
+                if kind is not None and unknown_owner:
+                    raise PlayerIdRequiredError(
+                        "Cannot identify local player; specify --player-id (Python: player_id)."
+                    )
                 if kind is None or not in_player_island:
                     # ConstructionAI/EventBuffer や，NPC 島の取引は skip
                     continue
@@ -144,23 +220,6 @@ def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoo
             # その場合 attrib_stack は空のためガードする．
             if attrib_stack:
                 attrib_stack[-1][ev.name or f"<{ev.id_}>"] = ev.content
-
-            # AreaInfo > <1> 直下に CityName があるならプレイヤー保有島と判定．
-            # UTF-16-LE で末尾 null を剥いて島名として保持．書記長の save では
-            # "​スターリングラード" のように先頭に U+200B (zero-width space) が混ざる
-            # ケースが実測されたため strip 対象に含める．
-            if (
-                area_entry_depth >= 0
-                and len(tag_stack) == area_entry_depth
-                and ev.name == _CITY_NAME_ATTRIB
-            ):
-                in_player_island = True
-                current_island_name = (
-                    ev.content.decode("utf-16-le", errors="replace")
-                    .rstrip("\x00")
-                    .replace("\u200b", "")
-                    .strip()
-                )
 
             if in_traded_goods and traded_goods_depth >= 1:
                 # TradedGoods 直下の child (<1>) 配下に GoodGuid / GoodAmount / TotalPrice
@@ -206,6 +265,7 @@ def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoo
             area_entry_depth = -1
             in_player_island = False
             current_island_name = None
+            unknown_owner = False
         if in_area_info_depth >= 0 and closing_depth == in_area_info_depth:
             in_area_info_depth = -1
 

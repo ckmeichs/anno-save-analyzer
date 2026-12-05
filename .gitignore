@@ -81,3 +81,5 @@ refs/
 notebooks/out/
 notebooks/.ipynb_checkpoints/
 *.ipynb_checkpoints/
+results/
+

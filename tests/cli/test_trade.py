@@ -3,14 +3,81 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 from typer.testing import CliRunner
 
 from anno_save_analyzer.cli import app
-from tests.trade.conftest import make_inner_filedb, wrap_as_outer
+from tests.trade.conftest import make_inner_filedb, make_profiled_inner, wrap_as_outer
 
 runner = CliRunner()
+
+
+def test_profile_and_locale_options_for_island_names(tmp_path: Path) -> None:
+    save = tmp_path / "profiled.bin"
+    save.write_bytes(wrap_as_outer([make_profiled_inner(order="after_trade")]))
+    result = runner.invoke(app, ["trade", "list", str(save), "--player-id", "77", "--locale", "ja"])
+    assert result.exit_code == 0, result.output
+    rows = json.loads(result.stdout)
+    assert [(row["route_id"], row["island_name"]) for row in rows] == [("7", "ペンテシレイア")]
+
+    missing = runner.invoke(app, ["trade", "list", str(save)])
+    assert missing.exit_code != 0
+    assert "--player-id" in missing.output
+
+    summary = runner.invoke(
+        app,
+        [
+            "trade",
+            "summary",
+            str(save),
+            "--by",
+            "route",
+            "--player-id",
+            "77",
+            "--locale",
+            "ja",
+            "--island",
+            "ペンテシレイア",
+        ],
+    )
+    assert summary.exit_code == 0, summary.output
+    assert [row["route_id"] for row in json.loads(summary.stdout)] == ["7"]
+
+    diff = runner.invoke(
+        app,
+        ["trade", "diff", str(save), str(save), "--player-id", "77", "--show-unchanged"],
+    )
+    assert diff.exit_code == 0, diff.output
+    assert len(json.loads(diff.stdout)) == 1
+
+
+def test_japanese_json_with_non_unicode_stdout(tmp_path: Path) -> None:
+    save = tmp_path / "profiled.bin"
+    save.write_bytes(wrap_as_outer([make_profiled_inner()]))
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "anno_save_analyzer.cli",
+            "trade",
+            "list",
+            str(save),
+            "--player-id",
+            "77",
+            "--locale",
+            "ja",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="ascii",
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+        check=True,
+    )
+    assert json.loads(result.stdout)[0]["island_name"] == "ペンテシレイア"
 
 
 def _make_save(tmp_path: Path) -> Path:
@@ -67,6 +134,21 @@ class TestTradeSummaryCommand:
         kinds = {r["partner_kind"] for r in rows}
         assert "route" in kinds
         assert "passive" in kinds
+
+
+def test_route_names_in_list_and_summary(tmp_path: Path) -> None:
+    inner = make_inner_filedb(
+        {"route": [(7, 2088, 5, 0)], "passive": [(99, 2142, 1, -10)]},
+        route_names={7: "Olivenöl-Route"},
+    )
+    save = tmp_path / "named.bin"
+    save.write_bytes(wrap_as_outer([inner]))
+    for args in (["trade", "list"], ["trade", "summary", "--by", "route"]):
+        result = runner.invoke(app, [*args, str(save)])
+        assert result.exit_code == 0, result.output
+        rows = json.loads(result.stdout)
+        assert next(row for row in rows if row["route_id"] == "7")["route_name"] == "Olivenöl-Route"
+        assert next(row for row in rows if row["route_id"] is None)["route_name"] is None
 
 
 class TestUnsupportedFormatYet:

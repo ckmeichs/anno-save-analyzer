@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import typer
 
+from .ships import list_ships
 from .trade import trade_app
 from .tui import register as register_tui
+from .user_texts import list_user_texts
 
 app = typer.Typer(
     name="anno-save-analyzer",
@@ -13,6 +15,8 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(trade_app, name="trade")
+app.command("ships")(list_ships)
+app.command("user-texts")(list_user_texts)
 register_tui(app)
 
 
