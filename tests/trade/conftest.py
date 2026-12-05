@@ -30,6 +30,7 @@ def make_inner_filedb(
     include_npc_island: bool = False,
     route_names: dict[int, str] | None = None,
     player_guid: int | None = None,
+    area_id: int | None = None,
 ) -> bytes:
     """内側 FileDB V3 を組み立てる．
 
@@ -106,6 +107,8 @@ def make_inner_filedb(
     events.append(("T", 7))  # AreaInfo
 
     # プレイヤー保有島の entry
+    if area_id is not None:
+        events.append(("A", 0x8000, struct.pack("<H", area_id)))
     events.append(("T", 1))  # AreaInfo > <1>
     if player_guid is None:
         events.append(("A", 0x8005, "プレイヤー島".encode("utf-16-le")))

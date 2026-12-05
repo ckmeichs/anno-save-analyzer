@@ -109,6 +109,7 @@ class IslandStorageTrend(BaseModel):
     """1 島 × 1 物資の在庫時系列レコード．"""
 
     island_name: str
+    area_id: int | None = None
     product_guid: int
     last_point_tick: int | None = Field(default=None, description="最新サンプル時点のゲーム内 tick")
     estimation: int | None = Field(default=None, description="StorageTrends 内部フラグ．詳細未解明")
@@ -160,6 +161,8 @@ def _iter_trends(
     current_points_capacity: int | None = None
     current_points_size: int | None = None
     current_samples: list[int] = []
+    pending_area_id: int | None = None
+    area_id: int | None = None
 
     for ev in iter_dom(inner, version, tag_section=section):
         if ev.kind is EventKind.TAG:
@@ -174,6 +177,8 @@ def _iter_trends(
             ):
                 entry_depth = depth
                 identity = IslandIdentity(player_profile)
+                area_id = pending_area_id
+                pending_area_id = None
             elif (
                 ev.id_ == area_economy_id
                 and entry_depth is not None
@@ -207,7 +212,9 @@ def _iter_trends(
             continue
 
         if ev.kind is EventKind.ATTRIB:
-            if entry_depth is not None and len(stack) == entry_depth:
+            if in_area_info_depth is not None and len(stack) == in_area_info_depth and ev.name is None:
+                pending_area_id = int.from_bytes(ev.content, "little") if len(ev.content) == 2 else None
+            elif entry_depth is not None and len(stack) == entry_depth:
                 identity.observe(ev.name, ev.content)
             elif (
                 in_storage_trends_depth is not None
@@ -246,6 +253,7 @@ def _iter_trends(
             ):
                 yield IslandStorageTrend(
                     island_name=identity.player_name,
+                    area_id=area_id,
                     product_guid=current_guid,
                     last_point_tick=current_last_point,
                     estimation=current_estimation,
@@ -265,6 +273,7 @@ def _iter_trends(
             entry_depth = None
         if in_area_info_depth is not None and closing_depth == in_area_info_depth:
             in_area_info_depth = None
+            pending_area_id = None
         stack.pop()
 
 

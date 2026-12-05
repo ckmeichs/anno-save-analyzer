@@ -65,6 +65,11 @@ This project peels every layer natively in Python and turns the raw trade events
   multiplayer ownership and GUID-to-name resolution are not yet established.
   Library callers using `list_player_islands` or `list_storage_trends` directly
   can pass `player_profile=41` for these saves.
+- Island records, storage trends, and trade events expose `area_id: int | None`
+  from the `AreaInfo` map. `extract_session_guids` returns region GUIDs in
+  `extract_sessions` order, with `None` when unavailable. Area IDs are not
+  globally unique; scope a mapping by a user-selected campaign and session GUID,
+  not by island name or session index. These IDs do not resolve renamed islands.
 
 ### Data pipeline
 

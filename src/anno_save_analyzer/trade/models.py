@@ -81,6 +81,7 @@ class TradeEvent(BaseModel):
     fallback．
     """
     source_method: SourceMethod = "history"
+    area_id: int | None = None
 
     model_config = {"frozen": True}
 

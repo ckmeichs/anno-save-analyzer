@@ -37,6 +37,7 @@ class ExtractionContext:
     <1>`` inner entry の ``RouteName`` attrib (UTF-16LE) から抽出．``partner_kind``
     が ``"route"`` のときのみ意味を持つ．CityName と同じく U+200B strip．
     """
+    area_id: int | None = None
 
 
 @dataclass(frozen=True)

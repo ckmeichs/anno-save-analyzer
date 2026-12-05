@@ -1,0 +1,5 @@
+Inselname-a: Liberatus; Spielstand-a: Autosave 1558.a8s
+Inselname-b: Liberatus-Test; Spielstand-b: Analyse1.a8s
+
+Schiffsname-a: Der weiße Stier; Spielstand-a:  Analyse1.a8s
+Schiffsname-b: Der dumme Stier; Spielstand-b: Analyse3.a8s

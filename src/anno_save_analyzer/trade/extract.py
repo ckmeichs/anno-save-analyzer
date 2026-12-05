@@ -53,6 +53,7 @@ def normalise(
         island_name=raw.context.island_name,
         route_name=raw.context.route_name,
         source_method="history",
+        area_id=raw.context.area_id,
     )
 
 

@@ -124,6 +124,31 @@ def test_guid_island_storage_requires_matching_owner() -> None:
     assert [(t.island_name, t.latest) for t in trends] == [("Island GUID 164", 5)]
 
 
+def test_storage_trends_keep_area_ids_for_same_named_islands() -> None:
+    events: list[Event] = [("T", 5)]
+    for area_id in (0x20C1, 0x2201):
+        events.extend([
+            ("A", 0x8000, struct.pack("<H", area_id)),
+            ("T", 1),
+            ("A", 0x8005, "Same".encode("utf-16-le")),
+            ("T", 4), ("T", 3),
+            *_trend_entry(product_guid=2063, samples=[area_id]),
+            ("X",), ("X",), ("X",),
+        ])
+    events.append(("X",))
+    inner = minimal_v3(
+        tags={2: "Points", 3: "StorageTrends", 4: "AreaEconomy", 5: "AreaInfo"},
+        attribs={
+            0x8001: "LastPointTime", 0x8002: "Estimation",
+            0x8003: "capacity", 0x8004: "size", 0x8005: "CityName",
+        },
+        events=events,
+    )
+    assert [(t.area_id, t.latest) for t in list_storage_trends(inner)] == [
+        (0x20C1, 0x20C1), (0x2201, 0x2201),
+    ]
+
+
 class TestListStorageTrendsHappy:
     def test_extracts_trends_for_player_island(self) -> None:
         inner = _build_storage_fixture(

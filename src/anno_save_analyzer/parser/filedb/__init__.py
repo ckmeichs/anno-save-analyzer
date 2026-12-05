@@ -15,6 +15,7 @@ from .dom import Attrib, DomEvent, EventKind, Tag, Terminator, iter_dom
 from .exceptions import FileDBParseError, UnsupportedFileDBVersion
 from .session import (
     PlayerIsland,
+    extract_session_guids,
     extract_sessions,
     list_inner_area_managers,
     list_player_islands,
@@ -36,6 +37,7 @@ __all__ = [
     "Terminator",
     "build_xml",
     "extract_sessions",
+    "extract_session_guids",
     "list_inner_area_managers",
     "list_player_islands",
     "PlayerIsland",

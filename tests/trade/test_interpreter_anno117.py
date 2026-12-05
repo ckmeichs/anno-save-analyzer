@@ -39,6 +39,17 @@ class TestSelectInterpreter:
 
 
 class TestAnno117ExtractionFromSyntheticDOM:
+    def test_trade_event_carries_area_id(self) -> None:
+        from anno_save_analyzer.trade.extract import extract_from_outer
+        from anno_save_analyzer.trade.items import ItemDictionary
+
+        inner = make_inner_filedb({"route": [(1, 100, 1, 0)]}, area_id=0x20C1)
+        outer = wrap_as_outer([inner])
+        items = ItemDictionary.load(GameTitle.ANNO_117, locales=("en",))
+        events = list(extract_from_outer(outer, title=GameTitle.ANNO_117, items=items))
+        assert len(events) == 1
+        assert events[0].area_id == 0x20C1
+
     def test_guid_island_includes_player_and_excludes_npc(self) -> None:
         inner = make_inner_filedb(
             {"passive": [(32777, 2142, -3, 156)]},

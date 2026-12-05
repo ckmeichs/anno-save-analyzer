@@ -98,6 +98,8 @@ def _walk_inner_session(
     in_player_island = False
     current_island_name: str | None = None  # 現在の AreaInfo entry の CityName
     identity = IslandIdentity(player_profile)
+    pending_area_id: int | None = None
+    area_id: int | None = None
 
     # TradedGoods が置かれる「inner <1> エントリ」の深さ．ここに Trader /
     # ExecutionTime / RouteID 等の attribs が載る．ただし順序的に TradedGoods
@@ -127,6 +129,8 @@ def _walk_inner_session(
                 in_player_island = False
                 current_island_name = None
                 identity = IslandIdentity(player_profile)
+                area_id = pending_area_id
+                pending_area_id = None
 
             if name == _TRADED_GOODS_TAG:
                 kind = _classify_parent(tag_stack)
@@ -150,7 +154,9 @@ def _walk_inner_session(
             if attrib_stack:
                 attrib_stack[-1][ev.name or f"<{ev.id_}>"] = ev.content
 
-            if area_entry_depth >= 0 and len(tag_stack) == area_entry_depth:
+            if in_area_info_depth >= 0 and len(tag_stack) == in_area_info_depth and ev.name is None:
+                pending_area_id = int.from_bytes(ev.content, "little") if len(ev.content) == 2 else None
+            elif area_entry_depth >= 0 and len(tag_stack) == area_entry_depth:
                 identity.observe(ev.name, ev.content)
                 current_island_name = identity.player_name
                 in_player_island = current_island_name is not None
@@ -183,6 +189,7 @@ def _walk_inner_session(
                     kind=kind,
                     ancestor_attribs=attrib_stack,
                     island_name=current_island_name,
+                    area_id=area_id,
                 )
                 if triple is not None:
                     yield triple
@@ -201,6 +208,7 @@ def _walk_inner_session(
             current_island_name = None
         if in_area_info_depth >= 0 and closing_depth == in_area_info_depth:
             in_area_info_depth = -1
+            pending_area_id = None
 
         if in_traded_goods and closing_name != _TRADED_GOODS_TAG:
             if traded_goods_depth == 1:
@@ -248,6 +256,7 @@ def _build_triple_if_complete(
     kind: PartnerKind,
     ancestor_attribs: list[dict[str, bytes]],
     island_name: str | None = None,
+    area_id: int | None = None,
 ) -> RawTradedGoodTriple | None:
     if triple["good_guid"] is None or triple["amount"] is None:
         return None
@@ -284,6 +293,7 @@ def _build_triple_if_complete(
             timestamp_tick=timestamp_tick,
             island_name=island_name,
             route_name=route_name,
+            area_id=area_id,
         ),
     )
 

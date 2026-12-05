@@ -60,6 +60,7 @@ class PlayerIsland:
     """
 
     city_name: str
+    area_id: int | None = None
 
 
 _SESSION_TAG_NAME = "SessionData"
@@ -110,6 +111,62 @@ def extract_sessions(
         if ev.kind is EventKind.ATTRIB and ev.id_ == binary_attrib_id and depth_in_session > 0:
             sessions.append(ev.content)
     return sessions
+
+
+def extract_session_guids(
+    outer: bytes | memoryview,
+    version: FileDBVersion | None = None,
+    tag_section: TagSection | None = None,
+) -> list[int | None]:
+    """Return each extracted session's GUID, or None when its descriptor is absent.
+
+    The list follows the same order as :func:`extract_sessions`. Session GUIDs
+    identify regions, not campaigns; callers must scope them to a campaign.
+    """
+    if version is None:
+        version = detect_version(outer)
+    if tag_section is None:
+        tag_section = parse_tag_section(outer, version)
+    session_tag_id, binary_attrib_id = _resolve_session_ids(tag_section)
+    stack: list[str] = []
+    session_depth = 0
+    entry_depth: int | None = None
+    entry_guid: int | None = None
+    entry_indices: list[int] = []
+    result: list[int | None] = []
+
+    for ev in iter_dom(outer, version, tag_section=tag_section):
+        if ev.kind is EventKind.TAG:
+            stack.append(ev.name or str(ev.id_))
+            if len(stack) >= 2 and stack[-2:] == ["GameSessions", "1"]:
+                entry_depth = len(stack)
+                entry_guid = None
+                entry_indices = []
+            if ev.id_ == session_tag_id:
+                session_depth += 1
+        elif ev.kind is EventKind.ATTRIB:
+            if (
+                entry_depth is not None
+                and len(stack) == entry_depth + 1
+                and stack[-1] == "SessionDesc"
+                and ev.name == "SessionGUID"
+                and len(ev.content) == 4
+            ):
+                entry_guid = int.from_bytes(ev.content, "little")
+            if ev.id_ == binary_attrib_id and session_depth > 0:
+                result.append(None)
+                if entry_depth is not None:
+                    entry_indices.append(len(result) - 1)
+        else:
+            if entry_depth is not None and len(stack) == entry_depth:
+                for index in entry_indices:
+                    result[index] = entry_guid
+                entry_depth = None
+            if session_depth > 0:
+                session_depth -= 1
+            if stack:
+                stack.pop()
+    return result
 
 
 def list_inner_area_managers(inner_session: bytes) -> tuple[int, ...]:
@@ -168,6 +225,8 @@ def _iter_player_islands(
     in_entry = False
     identity = IslandIdentity(player_profile)
     stack_depth = 0
+    pending_area_id: int | None = None
+    area_id: int | None = None
 
     for ev in iter_dom(inner_session, version, tag_section=section):
         if ev.kind is EventKind.TAG:
@@ -178,10 +237,14 @@ def _iter_player_islands(
             if in_area_info_depth >= 0 and stack_depth == in_area_info_depth + 1:
                 in_entry = True
                 identity = IslandIdentity(player_profile)
+                area_id = pending_area_id
+                pending_area_id = None
             continue
 
         if ev.kind is EventKind.ATTRIB:
-            if in_entry and stack_depth == in_area_info_depth + 1:
+            if in_area_info_depth >= 0 and stack_depth == in_area_info_depth and ev.name is None:
+                pending_area_id = int.from_bytes(ev.content, "little") if len(ev.content) == 2 else None
+            elif in_entry and stack_depth == in_area_info_depth + 1:
                 identity.observe(ev.name, ev.content)
             continue
 
@@ -190,10 +253,11 @@ def _iter_player_islands(
             continue
         if in_entry and in_area_info_depth >= 0 and stack_depth == in_area_info_depth + 1:
             if identity.player_name is not None:
-                yield PlayerIsland(city_name=identity.player_name)
+                yield PlayerIsland(city_name=identity.player_name, area_id=area_id)
             in_entry = False
         if in_area_info_depth >= 0 and stack_depth == in_area_info_depth:
             in_area_info_depth = -1
+            pending_area_id = None
         stack_depth -= 1
 
 

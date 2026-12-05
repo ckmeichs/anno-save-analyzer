@@ -15,6 +15,7 @@ from anno_save_analyzer.parser.filedb import (
     FileDBVersion,
     PlayerIsland,
     detect_version,
+    extract_session_guids,
     extract_sessions,
     list_inner_area_managers,
     list_player_islands,
@@ -81,6 +82,25 @@ class TestExtractSessionsErrors:
             extract_sessions(b"\x00" * 32, version=FileDBVersion.V1)
 
 
+def test_extract_session_guids_follows_blob_order_and_handles_missing_descriptor() -> None:
+    outer = minimal_v3(
+        tags={2: "GameSessions", 3: "SessionData", 4: "SessionDesc"},
+        attribs={0x8001: "BinaryData", 0x8002: "SessionGUID"},
+        events=[
+            ("T", 2),
+            ("T", 1),
+            ("T", 3), ("A", 0x8001, b"first"), ("X",),
+            ("T", 4), ("A", 0x8002, struct.pack("<I", 3245)), ("X",),
+            ("X",),
+            ("T", 1), ("T", 3), ("A", 0x8001, b"second"), ("X",), ("X",),
+            ("X",),
+            ("T", 3), ("A", 0x8001, b"third"), ("X",),
+        ],
+    )
+    assert extract_sessions(outer) == [b"first", b"second", b"third"]
+    assert extract_session_guids(outer) == [3245, None, None]
+
+
 class TestListInnerAreaManagers:
     def test_extracts_numeric_suffix_in_ascending_order(self) -> None:
         inner = minimal_v3(
@@ -111,6 +131,26 @@ class TestListInnerAreaManagers:
 
 class TestListPlayerIslands:
     """``CityName`` attrib 持ち AreaInfo > <1> エントリを抽出．"""
+
+    def test_area_ids_are_scoped_to_each_entry(self) -> None:
+        inner = minimal_v3(
+            tags={2: "AreaInfo"},
+            attribs={0x8001: "CityName"},
+            events=[
+                ("T", 2),
+                ("A", 0x8000, struct.pack("<H", 0x20C1)),
+                ("T", 1), ("A", 0x8001, "Same".encode("utf-16-le")), ("X",),
+                ("A", 0x8000, struct.pack("<H", 0x2201)),
+                ("T", 1), ("A", 0x8001, "Same".encode("utf-16-le")), ("X",),
+                ("T", 1), ("A", 0x8001, "Unkeyed".encode("utf-16-le")), ("X",),
+                ("X",),
+            ],
+        )
+        assert list_player_islands(inner) == (
+            PlayerIsland(city_name="Same", area_id=0x20C1),
+            PlayerIsland(city_name="Same", area_id=0x2201),
+            PlayerIsland(city_name="Unkeyed"),
+        )
 
     def test_returns_named_islands_only(self) -> None:
         # AreaInfo > <1> 3 件．うち 2 件に CityName，1 件は CityNameGuid のみ
