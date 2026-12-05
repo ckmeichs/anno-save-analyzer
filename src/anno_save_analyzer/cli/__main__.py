@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import typer
 
+from .save_export import export_json
 from .ships import list_ships
 from .trade import trade_app
 from .tui import register as register_tui
@@ -17,6 +18,7 @@ app = typer.Typer(
 app.add_typer(trade_app, name="trade")
 app.command("ships")(list_ships)
 app.command("user-texts")(list_user_texts)
+app.command("export-json")(export_json)
 register_tui(app)
 
 

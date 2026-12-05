@@ -112,6 +112,29 @@ class TestListInnerAreaManagers:
 class TestListPlayerIslands:
     """``CityName`` attrib 持ち AreaInfo > <1> エントリを抽出．"""
 
+    def test_explicit_profile_filters_owners_and_includes_guid_islands(self) -> None:
+        inner = minimal_v3(
+            tags={2: "AreaInfo"},
+            attribs={0x8001: "CityName", 0x8002: "CityNameGuid", 0x8003: "OwnerProfile"},
+            events=[
+                ("T", 2),
+                ("T", 1), ("A", 0x8002, struct.pack("<I", 123)),
+                ("A", 0x8003, struct.pack("<i", 41)), ("X",),
+                ("T", 1), ("A", 0x8001, "Other".encode("utf-16-le")),
+                ("A", 0x8003, struct.pack("<i", 42)), ("X",),
+                ("T", 1), ("A", 0x8001, "Legacy".encode("utf-16-le")), ("X",),
+                ("X",),
+            ],
+        )
+        assert list_player_islands(inner, player_profile=41) == (
+            PlayerIsland(city_name="Island GUID 123"),
+            PlayerIsland(city_name="Legacy"),
+        )
+        assert list_player_islands(inner) == (
+            PlayerIsland(city_name="Other"),
+            PlayerIsland(city_name="Legacy"),
+        )
+
     def test_returns_named_islands_only(self) -> None:
         # AreaInfo > <1> 3 件．うち 2 件に CityName，1 件は CityNameGuid のみ
         inner = minimal_v3(

@@ -42,6 +42,7 @@ Anno のセーブはマトリョーシカ構造:
 - 行選択で Partners pane + plotext 折れ線 chart が同時更新
 - chart x 軸は spread に応じて「分前 / 時間前」を auto 切替
 - en / ja ロケール切替．Anno 117 / 1800 のセッション名も翻訳
+- Anno 117 のセッション 0 / 1 / 2 は Latium / Albion / Aegyptus に固定対応し，セーブから名前を読み取らない
 - 起動時にステージ粒度のプログレスゲージ (`[n/5] <stage>`)
 - **USSR テーマ** (`--theme ussr`) — 書記長専用ジョーク枠．title に ☭ 付与
 - **設定永続化**: locale / theme / chart 窓 / 直近取引窓を `~/.config/anno-save-analyzer/config.toml` に保存 (XDG 準拠．Windows は `%APPDATA%`)．CLI 引数指定時はそちら優先．`ANNO_SAVE_ANALYZER_CONFIG` で任意パスに上書き可
@@ -53,9 +54,13 @@ Anno のセーブはマトリョーシカ構造:
 - `trade diff <before> <after>` — 2 セーブ間 added / removed / changed / unchanged
 - `ships <save> --config-rda <path> --locale de` — Anno 117 の全船を名前・所有者 ID・所有者名・現在のルート ID と共に JSON 出力．所有者は船または `MetaID` の記録から取得．ゲームの `maindata/config.rda` が必要．`--locale` は `en` / `de` / `ja`．不明な所有者，未解決の名前，ルート ID がない場合は `null`．ルート ID の対応付けは同じ所有者の範囲で行う．
 - `user-texts <save>` — Anno 117 のセーブ内の表示テキストを JSON 出力．`key` は保存順の 8 バイトを 16 進表記，`text` は表示テキスト．島・船などの名前やゲーム生成名が混在し，分類や島への対応付けは行わない．異なるキーの同名は別々に出力する．
+- `export-json <save> <output> --config-rda <path> --player-id <ID> --locale de` — Anno 117 の解析済みセッション，島，在庫，ルート，取引，船，参加者，テキストを UTF-8 JSON ファイルへ出力．ゲームの `config.rda` が必要．出力先は新規ファイルに限る．`--player-id` はセーブごとの ID，言語は `en` / `de` / `ja`．未解析の生データは含まず，固定セッション名や未分類テキストは自動対応付けされない．島の `resolved_name` / `resolved_island_name` は判明していれば元の島名，そうでなければ既存の識別子を示す．
 - `tui <save>` — TUI 起動
 
 `OwnerProfile` で島の所有者を示すセーブでは，`trade list` / `summary` / `diff` および `tui` にローカルプレイヤーの ID を `--player-id <ID>` で指定する．ID はセーブごとに異なり，推測できない場合はエラーを出す．従来の `CityName` 形式では指定不要．Python API の対応引数は `player_id` と `locale`．元の島名は指定言語を優先し，未収録なら英語にフォールバックする．TUI の島名の言語は読み込み時に決まる．
+
+エクスポートの ER 図とデータ間の対応の制限については
+[データモデル（ドイツ語）](docs/export-datenmodell.md) を参照．
 
 ### Parser
 
@@ -141,6 +146,53 @@ anno-save-analyzer trade diff before.a8s after.a8s --by route --show-unchanged
 ```
 
 全サブコマンド stdout に JSON を吐くので `jq` / DuckDB / ノートブックにそのまま流せる．
+
+### 別の Python プロジェクトから利用
+
+別プロジェクトの Python 3.12 以上の環境に，この fork のローカル clone をインストールする．
+Windows の例（別プロジェクトのディレクトリで実行）:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e "C:\path\to\anno-save-analyzer"
+```
+
+パスはこの fork の `pyproject.toml` があるディレクトリに置き換える．editable install は
+未コミットの変更を含むローカルソースを使う．上記の upstream リリースには fork 独自の変更は含まれない．
+
+Anno 117 のデータを CLI を介さず取得できる:
+
+```python
+from pathlib import Path
+
+from anno_save_analyzer.trade.save_export import export_save
+
+data = export_save(
+    Path(r"C:\path\to\save.a8s"),
+    Path(r"C:\path\to\Anno 117 - Pax Romana\maindata\config.rda"),
+    player_id=41,  # 例: セーブに対応するプロフィール ID に変更する．
+    locale="de",
+)
+
+print(len(data["ships"]))
+print(data["participants"])
+print(data["sessions"])
+```
+
+戻り値は辞書であり，ファイルは自動で作成されない．`sessions`，`trade_events`，
+`trade_summary_by_item`，`trade_summary_by_route`，`ships`，`participants`，`user_texts`
+などを含み，上記 `export-json` と同じ制限がある．`locale` は `en`（デフォルト），`de`，
+`ja` に対応する．API はまだ安定版ではない．
+
+JSON ファイルに書き出す場合:
+
+```python
+import json
+
+with Path("export.json").open("x", encoding="utf-8") as output:
+    json.dump(data, output, ensure_ascii=False, indent=2)
+```
+
+`"x"` モードは既存ファイルの上書きを防ぐ．
 
 ### ヘルプ
 

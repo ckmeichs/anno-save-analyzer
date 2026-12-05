@@ -158,11 +158,33 @@ def _ship_records(
 
 def list_ships(save_path: Path, config_rda: Path, language: str) -> list[Ship]:
     """Read all ship objects and resolve their name IDs using the game's text archive."""
-    outer = load_outer_filedb(save_path)
-    version = detect_version(outer)
-    sessions = extract_sessions(
-        outer, version=version, tag_section=parse_tag_section(outer, version)
+    return list_ships_from_outer(load_outer_filedb(save_path), config_rda, language)
+
+
+def list_ships_from_outer(
+    outer: bytes, config_rda: Path, language: str, *, sessions: list[bytes] | None = None
+) -> list[Ship]:
+    """Resolve ships from a previously decompressed save."""
+    ships, _ = ships_and_participant_names(
+        outer, config_rda, language, participant_ids=set(), sessions=sessions
     )
+    return ships
+
+
+def ships_and_participant_names(
+    outer: bytes,
+    config_rda: Path,
+    language: str,
+    *,
+    participant_ids: set[int],
+    sessions: list[bytes] | None = None,
+) -> tuple[list[Ship], dict[int, str]]:
+    """Resolve ships and participant asset names using one archive read."""
+    if sessions is None:
+        version = detect_version(outer)
+        sessions = extract_sessions(
+            outer, version=version, tag_section=parse_tag_section(outer, version)
+        )
     meta_owners = _meta_owners(outer)
     records = [
         ship
@@ -171,7 +193,9 @@ def list_ships(save_path: Path, config_rda: Path, language: str) -> list[Ship]:
         for ship in _ship_records(inner, str(index), meta_owners)
     ]
     ids = {ship.name_guid for ship in records if ship.name_guid is not None}
-    owner_ids = {ship.owner_profile for ship in records if ship.owner_profile is not None}
+    owner_ids = participant_ids | {
+        ship.owner_profile for ship in records if ship.owner_profile is not None
+    }
     with RDAArchive(config_rda) as archive:
         data = archive.read(f"data/base/config/gui/texts_{language}.xml")
         assets = archive.read("data/base/config/export/assets.xml")
@@ -197,7 +221,7 @@ def list_ships(save_path: Path, config_rda: Path, language: str) -> list[Ship]:
                 continue
             if guid in ids:
                 names[guid] = text.replace("\u200b", "").strip()
-    return [
+    resolved_ships = [
         replace(
             ship,
             name=names.get(ship.name_guid) if ship.name_guid is not None else None,
@@ -209,3 +233,9 @@ def list_ships(save_path: Path, config_rda: Path, language: str) -> list[Ship]:
         )
         for ship in records
     ]
+    participant_names = {
+        participant_id: names[text_id]
+        for participant_id, text_id in owner_text_ids.items()
+        if text_id in names
+    }
+    return resolved_ships, participant_names

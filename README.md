@@ -42,6 +42,7 @@ This project peels every layer natively in Python and turns the raw trade events
 - Selecting a row updates Partners pane + line chart in sync
 - Chart x-axis auto-switches between minutes / hours ago by spread
 - en / ja locale toggle; Anno 117 / 1800 session names localized
+- Anno 117 session indices 0, 1 and 2 are mapped to Latium, Albion and Aegyptus respectively; names are not read from the save
 - Stage-granularity load gauge (`[n/5] <stage>`) on startup
 - **USSR theme** (`--theme ussr`) — joke-tier palette with a ☭ title prefix
 - **Settings persistence** — locale / theme / chart window / recent-trades window are remembered across launches via `~/.config/anno-save-analyzer/config.toml` (XDG-compliant; `%APPDATA%` on Windows). CLI flags still win when given; set `ANNO_SAVE_ANALYZER_CONFIG` to override the path
@@ -53,6 +54,7 @@ This project peels every layer natively in Python and turns the raw trade events
 - `trade diff <before> <after>` — added / removed / changed / unchanged between two saves
 - `ships <save> --config-rda <path>` — list Anno 117 ships and resolve their names from the game's text archive
 - `user-texts <save>` — list the unclassified saved display texts in an Anno 117 save
+- `export-json <save> <output> --config-rda <path>` — write interpreted Anno 117 save data to a JSON file
 - `tui <save>` — launch the Textual viewer
 
 ### Parser
@@ -144,10 +146,30 @@ anno-save-analyzer ships sample_anno117.a8s --config-rda "<game install>/maindat
 
 # Saved display texts, including island, ship and other names
 anno-save-analyzer user-texts sample_anno117.a8s
+
+# Full interpreted Anno 117 export (choose the correct player ID for the save)
+anno-save-analyzer export-json sample_anno117.a8s export.json --config-rda "<game install>/maindata/config.rda" --player-id 41 --locale de
 ```
 
-All sub-commands emit JSON to stdout, so pipe them into `jq`, DuckDB, or your
-favourite notebook.
+The trade, ships and user-texts commands emit JSON to stdout; `export-json`
+instead writes a UTF-8 JSON file. The output path must not already exist and
+its parent directory must exist.
+
+`export-json` requires Anno 117's `config.rda` to resolve ship and participant
+names and `--player-id` to select the player. It exports all sessions, player islands and storage trends, route
+definitions, player trade history and summaries, ships, participant records,
+and unclassified saved texts. `--locale en|de|ja` selects available translations; island and
+product names fall back to English if that locale is unavailable. The player
+ID `41` above is an example, not a universal value.
+
+The export contains data interpreted by the current extractors, not all raw
+save data. Session names are fixed index-based labels, not read from the save;
+route definitions may include other participants. `city_name` and
+`island_name` may contain `Island GUID ...` identifiers; their corresponding
+`resolved_name` and `resolved_island_name` fields contain known original names
+where available. Custom text entries are not classified or matched to islands
+or ships. Unknown names can remain unresolved, and trade history is limited
+to what the save retains. Treat the exported file as potentially private.
 
 For saves that identify island owners using `OwnerProfile`, supply the local
 participant/profile ID with `--player-id` to `trade list`, `trade summary`,
@@ -157,6 +179,9 @@ using `CityName` can still be read without this option. The Python extraction
 API accepts `player_id` and `locale` keyword arguments. Original city names use
 the requested locale when available, falling back to English; TUI island names
 are selected when the save is loaded.
+
+See the [export data model](docs/export-datenmodell.md) for an ER diagram and
+the limitations of relationships between exported records.
 
 `user-texts` reads `MetaUserGeneratedTextManager` directly from the save. Each
 entry contains `text` (the saved display text) and `key` (the eight saved key
@@ -176,6 +201,55 @@ in the save, not just ships belonging to the player. A human profile name does
 not by itself identify the local player in multiplayer saves.
 Route summaries group by route ID across sessions, so use `--session` when
 you need a session-specific name or totals.
+
+### Use from another Python project
+
+Install this fork's local checkout in the other project's Python 3.12+
+environment. For example, from that project's directory on Windows:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e "C:\path\to\anno-save-analyzer"
+```
+
+Replace the path with the folder containing this fork's `pyproject.toml`.
+An editable install uses the current local source, including uncommitted changes.
+The upstream release installation commands above do not include fork-only changes.
+
+Use the Anno 117 export function directly, without invoking the CLI:
+
+```python
+from pathlib import Path
+
+from anno_save_analyzer.trade.save_export import export_save
+
+data = export_save(
+    Path(r"C:\path\to\save.a8s"),
+    Path(r"C:\path\to\Anno 117 - Pax Romana\maindata\config.rda"),
+    player_id=41,  # Example only: use the profile ID for this save.
+    locale="de",
+)
+
+print(len(data["ships"]))
+print(data["participants"])
+print(data["sessions"])
+```
+
+`export_save` returns a dictionary; it does not write a file. Its top-level
+keys include `sessions`, `trade_events`, `trade_summary_by_item`,
+`trade_summary_by_route`, `ships`, `participants` and `user_texts`. The same
+data limitations described for `export-json` above apply. `locale` defaults
+to `en` and accepts `en`, `de`, or `ja`. The API is not yet stable.
+
+To write the result as JSON yourself:
+
+```python
+import json
+
+with Path("export.json").open("x", encoding="utf-8") as output:
+    json.dump(data, output, ensure_ascii=False, indent=2)
+```
+
+The `"x"` mode prevents overwriting an existing file.
 
 ### Get help
 

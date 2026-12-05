@@ -12,7 +12,7 @@ from .models import GameTitle
 # title → tuple of session keys (in extraction order)．
 # locale yaml の `session.<title>.<key>` を引いて display 名を得る．
 SESSION_KEYS: dict[GameTitle, tuple[str, ...]] = {
-    GameTitle.ANNO_117: ("latium", "albion"),
+    GameTitle.ANNO_117: ("latium", "albion", "aegyptus"),
     GameTitle.ANNO_1800: (
         "old_world",
         "new_world",

@@ -17,6 +17,9 @@ class TestSessionKeyFor:
     def test_returns_albion_for_anno117_index_1(self) -> None:
         assert session_key_for(GameTitle.ANNO_117, 1) == "albion"
 
+    def test_returns_aegyptus_for_anno117_index_2(self) -> None:
+        assert session_key_for(GameTitle.ANNO_117, 2) == "aegyptus"
+
     def test_returns_old_world_for_anno1800_index_0(self) -> None:
         assert session_key_for(GameTitle.ANNO_1800, 0) == "old_world"
 
@@ -39,8 +42,8 @@ class TestSessionLocaleKey:
 
 
 class TestSessionKeysSchema:
-    def test_anno117_has_two_sessions(self) -> None:
-        assert len(SESSION_KEYS[GameTitle.ANNO_117]) == 2
+    def test_anno117_has_three_sessions(self) -> None:
+        assert len(SESSION_KEYS[GameTitle.ANNO_117]) == 3
 
     def test_anno1800_has_five_sessions(self) -> None:
         assert len(SESSION_KEYS[GameTitle.ANNO_1800]) == 5

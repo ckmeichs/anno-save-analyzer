@@ -21,6 +21,38 @@ _AREA_INFO_TAG = "AreaInfo"
 _CITY_NAME_ATTRIB = "CityName"
 
 
+@dataclass
+class IslandIdentity:
+    """Resolve named islands and GUID-only islands for an explicit player."""
+
+    player_profile: int | None
+    city_name: str | None = None
+    city_name_guid: int | None = None
+    owner_profile: int | None = None
+
+    def observe(self, name: str | None, content: bytes) -> None:
+        if name == _CITY_NAME_ATTRIB:
+            self.city_name = _decode_utf16le(content)
+        elif name == "CityNameGuid" and len(content) in (4, 8):
+            self.city_name_guid = int.from_bytes(content, "little")
+        elif name == "OwnerProfile":
+            if len(content) != 4:
+                raise ValueError("OwnerProfile must contain a 4-byte participant ID")
+            self.owner_profile = int.from_bytes(content, "little", signed=True)
+
+    @property
+    def player_name(self) -> str | None:
+        if self.player_profile is not None and self.owner_profile is not None:
+            if self.owner_profile != self.player_profile:
+                return None
+            if self.city_name:
+                return self.city_name
+            if self.city_name_guid:
+                return f"Island GUID {self.city_name_guid}"
+            return None
+        return self.city_name
+
+
 @dataclass(frozen=True)
 class PlayerIsland:
     """プレイヤー命名済（= 保有）の島メタ．
@@ -103,14 +135,10 @@ def list_inner_area_managers(inner_session: bytes) -> tuple[int, ...]:
     return tuple(ids)
 
 
-def list_player_islands(inner_session: bytes) -> tuple[PlayerIsland, ...]:
-    """内側 Session DOM から「プレイヤー保有島」のリストを抽出する．
-
-    判別基準: ``GameSessionManager > AreaInfo > <1>`` 配下に ``CityName`` attrib
-    が存在するエントリ．Anno 117 では命名 = 保有のため，これでプレイヤー所有島
-    と未命名（NPC / 空島）を区別できる．書記長の sample 例: 大阪民国 / ジョウト地方
-    等．
-    """
+def list_player_islands(
+    inner_session: bytes, *, player_profile: int | None = None
+) -> tuple[PlayerIsland, ...]:
+    """List named islands and GUID islands belonging to an explicitly supplied player."""
     if not inner_session:
         return ()
     version = detect_version(inner_session)
@@ -121,7 +149,7 @@ def list_player_islands(inner_session: bytes) -> tuple[PlayerIsland, ...]:
     )
     if area_info_tag_id is None:
         return ()
-    return tuple(_iter_player_islands(inner_session, version, section, area_info_tag_id))
+    return tuple(_iter_player_islands(inner_session, version, section, area_info_tag_id, player_profile))
 
 
 def _iter_player_islands(
@@ -129,11 +157,12 @@ def _iter_player_islands(
     version: FileDBVersion,
     section: TagSection,
     area_info_tag_id: int,
+    player_profile: int | None,
 ) -> Iterator[PlayerIsland]:
     """``AreaInfo`` 配下を walk して ``CityName`` 持ちエントリだけ yield．"""
     in_area_info_depth = -1  # AreaInfo に入った時の stack 長
     in_entry = False
-    pending_city_name: bytes | None = None
+    identity = IslandIdentity(player_profile)
     stack_depth = 0
 
     for ev in iter_dom(inner_session, version, tag_section=section):
@@ -144,22 +173,21 @@ def _iter_player_islands(
                 continue
             if in_area_info_depth >= 0 and stack_depth == in_area_info_depth + 1:
                 in_entry = True
-                pending_city_name = None
+                identity = IslandIdentity(player_profile)
             continue
 
         if ev.kind is EventKind.ATTRIB:
-            if in_entry and ev.name == _CITY_NAME_ATTRIB:
-                pending_city_name = ev.content
+            if in_entry and stack_depth == in_area_info_depth + 1:
+                identity.observe(ev.name, ev.content)
             continue
 
         # Terminator
         if stack_depth == 0:
             continue
         if in_entry and in_area_info_depth >= 0 and stack_depth == in_area_info_depth + 1:
-            if pending_city_name is not None:
-                yield PlayerIsland(city_name=_decode_utf16le(pending_city_name))
+            if identity.player_name is not None:
+                yield PlayerIsland(city_name=identity.player_name)
             in_entry = False
-            pending_city_name = None
         if in_area_info_depth >= 0 and stack_depth == in_area_info_depth:
             in_area_info_depth = -1
         stack_depth -= 1

@@ -91,6 +91,29 @@ def _build_storage_fixture(
 
 
 class TestListStorageTrendsHappy:
+    def test_profile_is_checked_after_trends_when_owner_attributes_follow(self) -> None:
+        tags = {2: "Points", 3: "StorageTrends", 4: "AreaEconomy", 5: "AreaInfo"}
+        attribs = {
+            0x8001: "LastPointTime", 0x8002: "Estimation", 0x8003: "capacity",
+            0x8004: "size", 0x8005: "CityName", 0x8006: "CityNameGuid",
+            0x8007: "OwnerProfile",
+        }
+        events: list[Event] = [("T", 5)]
+        for owner in (41, 42):
+            events.extend([("T", 1), ("T", 4), ("T", 3)])
+            events.extend(_trend_entry(product_guid=2063, samples=[5]))
+            events.extend([
+                ("X",), ("X",), ("A", 0x8006, struct.pack("<I", 123)),
+                ("A", 0x8007, struct.pack("<i", owner)), ("X",),
+            ])
+        events.append(("X",))
+        inner = minimal_v3(tags=tags, attribs=attribs, events=events)
+        trends = list_storage_trends(inner, player_profile=41)
+        assert len(trends) == 1
+        assert trends[0].island_name == "Island GUID 123"
+        assert trends[0].points.samples == (5,)
+        assert list_storage_trends(inner) == ()
+
     def test_extracts_trends_for_player_island(self) -> None:
         inner = _build_storage_fixture(
             islands=[

@@ -6,10 +6,17 @@ from pathlib import Path
 
 import pytest
 
+from anno_save_analyzer.trade.models import GameTitle
+from anno_save_analyzer.trade.sessions import session_locale_key
 from anno_save_analyzer.tui.i18n import Localizer
 
 
 class TestLocalizer:
+    @pytest.mark.parametrize("locale", ["en", "ja"])
+    def test_anno117_session_2_displays_aegyptus(self, locale: str) -> None:
+        key = session_locale_key(GameTitle.ANNO_117, 2)
+        assert Localizer.load(locale).t(key, index="2") == "Aegyptus"
+
     def test_load_packaged_en(self) -> None:
         loc = Localizer.load("en")
         assert loc.code == "en"
