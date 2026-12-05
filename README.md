@@ -52,6 +52,7 @@ This project peels every layer natively in Python and turns the raw trade events
 - `trade list <save>` — dump every TradeEvent, including `route_name`, as JSON (`--island` / `--session` filters)
 - `trade summary <save> --by item|route` — aggregated view (same filters; route summaries include `route_name`)
 - `trade diff <before> <after>` — added / removed / changed / unchanged between two saves
+- `players <save>` — list player profile IDs and company names from an Anno 117 save
 - `ships <save> --config-rda <path>` — list Anno 117 ships and resolve their names from the game's text archive
 - `user-texts <save>` — list the unclassified saved display texts in an Anno 117 save
 - `export-json <save> <output> --config-rda <path>` — write interpreted Anno 117 save data to a JSON file
@@ -129,6 +130,9 @@ anno-save-analyzer tui sample_anno117.a8s --title anno117 --locale ja
 # Every TradeEvent as JSON
 anno-save-analyzer trade list sample_anno117.a8s --title anno117
 
+# List participants first to find the profile ID
+anno-save-analyzer players sample_anno117.a8s
+
 # For saves using OwnerProfile instead of CityName, select the local player
 anno-save-analyzer trade list sample_anno117.a8s --player-id 41 --locale ja
 anno-save-analyzer tui sample_anno117.a8s --player-id 41
@@ -174,7 +178,8 @@ to what the save retains. Treat the exported file as potentially private.
 For saves that identify island owners using `OwnerProfile`, supply the local
 participant/profile ID with `--player-id` to `trade list`, `trade summary`,
 `trade diff` or `tui`. The ID is save-specific; `41` above is only an example.
-The tool reports an error instead of guessing when it needs an ID. Older saves
+Use `players <save>` to list participants and their profile IDs before choosing
+one. The tool does not guess which participant is local. Older saves
 using `CityName` can still be read without this option. The Python extraction
 API accepts `player_id` and `locale` keyword arguments. Original city names use
 the requested locale when available, falling back to English; TUI island names

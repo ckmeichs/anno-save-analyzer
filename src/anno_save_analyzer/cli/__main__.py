@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import typer
 
+from .players import list_players
 from .save_export import export_json
 from .ships import list_ships
 from .trade import trade_app
@@ -16,6 +17,7 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(trade_app, name="trade")
+app.command("players")(list_players)
 app.command("ships")(list_ships)
 app.command("user-texts")(list_user_texts)
 app.command("export-json")(export_json)

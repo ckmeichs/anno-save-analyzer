@@ -52,12 +52,13 @@ Anno のセーブはマトリョーシカ構造:
 - `trade list <save>` — 全 TradeEvent を JSON で吐く (`--island` / `--session` フィルタ対応)
 - `trade summary <save> --by item|route` — 集計 (同フィルタ対応)
 - `trade diff <before> <after>` — 2 セーブ間 added / removed / changed / unchanged
+- `players <save>` — Anno 117 セーブ内のプレイヤー ID と会社名を一覧表示
 - `ships <save> --config-rda <path> --locale de` — Anno 117 の全船を名前・所有者 ID・所有者名・現在のルート ID と共に JSON 出力．所有者は船または `MetaID` の記録から取得．ゲームの `maindata/config.rda` が必要．`--locale` は `en` / `de` / `ja`．不明な所有者，未解決の名前，ルート ID がない場合は `null`．ルート ID の対応付けは同じ所有者の範囲で行う．
 - `user-texts <save>` — Anno 117 のセーブ内の表示テキストを JSON 出力．`key` は保存順の 8 バイトを 16 進表記，`text` は表示テキスト．島・船などの名前やゲーム生成名が混在し，分類や島への対応付けは行わない．異なるキーの同名は別々に出力する．
 - `export-json <save> <output> --config-rda <path> --player-id <ID> --locale de` — Anno 117 の解析済みセッション，島，在庫，ルート，取引，船，参加者，テキストを UTF-8 JSON ファイルへ出力．ゲームの `config.rda` が必要．出力先は新規ファイルに限る．`--player-id` はセーブごとの ID，言語は `en` / `de` / `ja`．未解析の生データは含まず，固定セッション名や未分類テキストは自動対応付けされない．島の `resolved_name` / `resolved_island_name` は判明していれば元の島名，そうでなければ既存の識別子を示す．
 - `tui <save>` — TUI 起動
 
-`OwnerProfile` で島の所有者を示すセーブでは，`trade list` / `summary` / `diff` および `tui` にローカルプレイヤーの ID を `--player-id <ID>` で指定する．ID はセーブごとに異なり，推測できない場合はエラーを出す．従来の `CityName` 形式では指定不要．Python API の対応引数は `player_id` と `locale`．元の島名は指定言語を優先し，未収録なら英語にフォールバックする．TUI の島名の言語は読み込み時に決まる．
+`OwnerProfile` で島の所有者を示すセーブでは，`trade list` / `summary` / `diff` および `tui` にローカルプレイヤーの ID を `--player-id <ID>` で指定する．ID はセーブごとに異なるため，`players <save>` で参加者と ID を確認してから選択する．ツールはローカルプレイヤーを推測しない．従来の `CityName` 形式では指定不要．Python API の対応引数は `player_id` と `locale`．元の島名は指定言語を優先し，未収録なら英語にフォールバックする．TUI の島名の言語は読み込み時に決まる．
 
 エクスポートの ER 図とデータ間の対応の制限については
 [データモデル（ドイツ語）](docs/export-datenmodell.md) を参照．
@@ -135,6 +136,9 @@ anno-save-analyzer tui sample_anno117.a8s --title anno117 --locale ja
 ```bash
 # 全 TradeEvent を JSON
 anno-save-analyzer trade list sample_anno117.a8s --title anno117
+
+# 参加者と profile ID を確認
+anno-save-analyzer players sample_anno117.a8s
 
 # 物資別 / ルート別集計
 anno-save-analyzer trade summary sample_anno117.a8s --title anno117 --by item
