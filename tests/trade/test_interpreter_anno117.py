@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import struct
 
+import pytest
+
 from anno_save_analyzer.parser.filedb import (
     detect_version,
     parse_tag_section,
@@ -23,7 +25,7 @@ from anno_save_analyzer.trade.interpreter.anno117 import (
 )
 from anno_save_analyzer.trade.models import GameTitle
 
-from .conftest import make_inner_filedb, wrap_as_outer
+from .conftest import make_inner_filedb, make_profiled_inner, wrap_as_outer
 
 
 class TestSelectInterpreter:
@@ -583,10 +585,34 @@ class TestOwnerProfileIslandDetection:
         inner = minimal_v3(tags=tags, attribs=attribs, events=events)
         outer = wrap_as_outer([inner])
         section = parse_tag_section(outer, detect_version(outer))
-        triples = list(Anno117Interpreter().find_traded_goods(outer, section))
+        triples = list(Anno117Interpreter(player_id=41).find_traded_goods(outer, section))
         assert [t.context.route_id for t in triples] == ["2", "3"]
         # CityNameGuid が引ければ島名，無ければ AreaInfo 内の連番
         assert [t.context.island_name for t in triples] == ["Penthesilea", "Island 2"]
+
+
+@pytest.mark.parametrize("order", ["owner_first", "guid_first", "after_trade"])
+def test_profiled_island_attrib_order_and_selected_player(order: str) -> None:
+    outer = wrap_as_outer([make_profiled_inner(order=order)])
+    section = parse_tag_section(outer, detect_version(outer))
+    triples = list(Anno117Interpreter(player_id=77, locale="ja").find_traded_goods(outer, section))
+    assert [(t.context.route_id, t.context.island_name) for t in triples] == [
+        ("7", "ペンテシレイア")
+    ]
+
+
+def test_profiled_island_requires_explicit_player() -> None:
+    outer = wrap_as_outer([make_profiled_inner()])
+    section = parse_tag_section(outer, detect_version(outer))
+    with pytest.raises(ValueError, match="specify --player-id"):
+        list(Anno117Interpreter().find_traded_goods(outer, section))
+
+
+def test_profiled_island_uses_english_when_locale_is_unavailable() -> None:
+    outer = wrap_as_outer([make_profiled_inner()])
+    section = parse_tag_section(outer, detect_version(outer))
+    triples = list(Anno117Interpreter(player_id=41, locale="de").find_traded_goods(outer, section))
+    assert [(t.context.route_id, t.context.island_name) for t in triples] == [("8", "Penthesilea")]
 
 
 class TestRootLevelAttribsAndTerminators:

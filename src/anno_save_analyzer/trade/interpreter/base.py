@@ -63,13 +63,15 @@ class GameInterpreter(ABC):
         """outer FileDB を起点に inner session を辿り raw triple を yield する．"""
 
 
-def select_interpreter(title: GameTitle) -> GameInterpreter:
+def select_interpreter(
+    title: GameTitle, *, locale: str = "en", player_id: int | None = None
+) -> GameInterpreter:
     """title に対応する interpreter を返す．"""
     from .anno117 import Anno117Interpreter
     from .anno1800 import Anno1800Interpreter
 
-    mapping: dict[GameTitle, type[GameInterpreter]] = {
+    mapping: dict[GameTitle, type[Anno117Interpreter]] = {
         GameTitle.ANNO_117: Anno117Interpreter,
         GameTitle.ANNO_1800: Anno1800Interpreter,
     }
-    return mapping[title]()
+    return mapping[title](locale=locale, player_id=player_id)

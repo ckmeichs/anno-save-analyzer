@@ -60,7 +60,7 @@ This project peels every layer natively in Python and turns the raw trade events
 - **RDA V2.2** container parser (clean-room port of [@lysannschlegel/RDAExplorer](https://github.com/lysannschlegel/RDAExplorer)). Handles both `.a7s` and `.a8s`.
 - **FileDB V3** streaming DOM with tag/attrib dictionaries, recursive `SessionData` extraction, AreaManager/island enumeration.
 - **Anno 117 interpreter** for `PassiveTrade > History > {TradeRouteEntries,PassiveTradeEntries}` and `ConstructionAI > TradeRoute > TradeRoutes` (idle route enumeration).
-- NPC-vs-NPC trades filtered out via the `AreaInfo > CityName` gate.
+- NPC-vs-NPC trades are filtered using `AreaInfo > CityName` in older saves or the supplied player profile ID in newer saves.
 
 ### Data pipeline
 
@@ -127,6 +127,10 @@ anno-save-analyzer tui sample_anno117.a8s --title anno117 --locale ja
 # Every TradeEvent as JSON
 anno-save-analyzer trade list sample_anno117.a8s --title anno117
 
+# For saves using OwnerProfile instead of CityName, select the local player
+anno-save-analyzer trade list sample_anno117.a8s --player-id 41 --locale ja
+anno-save-analyzer tui sample_anno117.a8s --player-id 41
+
 # Per-item / per-route aggregates
 anno-save-analyzer trade summary sample_anno117.a8s --title anno117 --by item
 anno-save-analyzer trade summary sample_anno117.a8s --title anno117 --by route
@@ -144,6 +148,15 @@ anno-save-analyzer user-texts sample_anno117.a8s
 
 All sub-commands emit JSON to stdout, so pipe them into `jq`, DuckDB, or your
 favourite notebook.
+
+For saves that identify island owners using `OwnerProfile`, supply the local
+participant/profile ID with `--player-id` to `trade list`, `trade summary`,
+`trade diff` or `tui`. The ID is save-specific; `41` above is only an example.
+The tool reports an error instead of guessing when it needs an ID. Older saves
+using `CityName` can still be read without this option. The Python extraction
+API accepts `player_id` and `locale` keyword arguments. Original city names use
+the requested locale when available, falling back to English; TUI island names
+are selected when the save is loaded.
 
 `user-texts` reads `MetaUserGeneratedTextManager` directly from the save. Each
 entry contains `text` (the saved display text) and `key` (the eight saved key

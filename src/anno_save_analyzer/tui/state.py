@@ -139,6 +139,7 @@ def load_state(
     *,
     title: GameTitle,
     locale: str = "en",
+    player_id: int | None = None,
     items: ItemDictionary | None = None,
     progress: Callable[[str], None] | None = None,
 ) -> TuiState:
@@ -165,7 +166,11 @@ def load_state(
     outer_filedb, inner_payloads = _decompress_outer(save_path)
 
     progress("walking trade events")
-    events = list(extract_from_outer(outer_filedb, title=title, items=items))
+    events = list(
+        extract_from_outer(
+            outer_filedb, title=title, items=items, locale=locale, player_id=player_id
+        )
+    )
 
     progress("aggregating by item and route")
     item_rows, route_rows, overview, locale_keys = _build_aggregates_and_overview(

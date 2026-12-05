@@ -62,10 +62,19 @@ def extract(
     title: GameTitle,
     items: ItemDictionary,
     interpreter: GameInterpreter | None = None,
+    locale: str = "en",
+    player_id: int | None = None,
 ) -> Iterator[TradeEvent]:
     """``.a7s`` / ``.a8s`` セーブから TradeEvent ストリームを yield する．"""
     outer_filedb = load_outer_filedb(Path(save_path))
-    yield from extract_from_outer(outer_filedb, title=title, items=items, interpreter=interpreter)
+    yield from extract_from_outer(
+        outer_filedb,
+        title=title,
+        items=items,
+        interpreter=interpreter,
+        locale=locale,
+        player_id=player_id,
+    )
 
 
 def extract_from_outer(
@@ -74,6 +83,8 @@ def extract_from_outer(
     title: GameTitle,
     items: ItemDictionary,
     interpreter: GameInterpreter | None = None,
+    locale: str = "en",
+    player_id: int | None = None,
 ) -> Iterator[TradeEvent]:
     """既に解凍済みの outer FileDB bytes から TradeEvent ストリームを yield．
 
@@ -81,7 +92,7 @@ def extract_from_outer(
     (``extract`` が内部で毎回 ``extract_inner_filedb`` を呼ぶと RDA + zlib
     を重複実行する)．
     """
-    interpreter = interpreter or select_interpreter(title)
+    interpreter = interpreter or select_interpreter(title, locale=locale, player_id=player_id)
     version = detect_version(outer_filedb)
     section = parse_tag_section(outer_filedb, version)
     for raw in interpreter.find_traded_goods(outer_filedb, section):

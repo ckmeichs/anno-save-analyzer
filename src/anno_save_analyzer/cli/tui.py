@@ -8,6 +8,7 @@ from typing import Annotated
 
 import typer
 
+from anno_save_analyzer.trade.interpreter.anno117 import PlayerIdRequiredError
 from anno_save_analyzer.trade.models import GameTitle
 
 
@@ -42,6 +43,9 @@ def _launch(
             help="UI theme (default / ussr). Defaults to saved config value.",
         ),
     ] = _THEME_SENTINEL,
+    player_id: Annotated[
+        int | None, typer.Option("--player-id", help="Local player participant/profile ID.")
+    ] = None,
 ) -> None:
     """Open the Textual trade-history viewer on SAVE.
 
@@ -106,7 +110,12 @@ def _launch(
             bar.label = f"  [{step}/{stage_total}] {stage}"
             bar.update(1)
 
-        state = load_state(save, title=title.to_title(), locale=locale, progress=_progress)
+        try:
+            state = load_state(
+                save, title=title.to_title(), locale=locale, player_id=player_id, progress=_progress
+            )
+        except PlayerIdRequiredError as exc:
+            raise typer.BadParameter(str(exc)) from exc
     typer.secho("  ✓ ready", err=True, fg=typer.colors.GREEN)
 
     app = TradeApp(state, theme=theme_value, persist_settings=True)

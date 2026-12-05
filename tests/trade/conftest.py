@@ -131,6 +131,45 @@ def wrap_as_outer(inner_payloads: list[bytes]) -> bytes:
     return minimal_v3(tags=tags, attribs=attribs, events=events)
 
 
+def make_profiled_inner(*, order: str = "owner_first") -> bytes:
+    """Two owner-profile islands with identical trade data and a known city GUID."""
+    tags = {2: "AreaInfo", 3: "PassiveTrade", 4: "History", 5: ROUTE, 6: "TradedGoods"}
+    attribs = {
+        0x8001: "OwnerProfile",
+        0x8002: "CityNameGuid",
+        0x8003: "RouteID",
+        0x8004: "GoodGuid",
+        0x8005: "GoodAmount",
+    }
+
+    def island(owner: int, route: int) -> list[Event]:
+        owner_attr: Event = ("A", 0x8001, struct.pack("<i", owner))
+        guid_attr: Event = ("A", 0x8002, struct.pack("<q", -6902917056256401586))
+        attrs = [guid_attr, owner_attr] if order == "guid_first" else [owner_attr, guid_attr]
+        trade: list[Event] = [
+            ("T", 3),
+            ("T", 4),
+            ("T", 5),
+            ("T", 1),
+            ("T", 1),
+            ("A", 0x8003, struct.pack("<i", route)),
+            ("T", 6),
+            ("T", 1),
+            ("A", 0x8004, struct.pack("<i", 2088)),
+            ("A", 0x8005, struct.pack("<i", 1)),
+            ("X",),
+            ("X",),
+            ("X",),
+            ("X",),
+            ("X",),
+            ("X",),
+            ("X",),
+        ]
+        return [("T", 1), *(trade + attrs if order == "after_trade" else attrs + trade), ("X",)]
+
+    return minimal_v3(tags, attribs, [("T", 2), *island(77, 7), *island(41, 8), ("X",)])
+
+
 def make_save_file(inner_payloads: list[bytes]) -> bytes:
     """outer FileDB をそのまま `.bin` 風 raw として返す．
 
