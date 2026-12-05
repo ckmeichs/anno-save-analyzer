@@ -51,6 +51,8 @@ Anno のセーブはマトリョーシカ構造:
 - `trade list <save>` — 全 TradeEvent を JSON で吐く (`--island` / `--session` フィルタ対応)
 - `trade summary <save> --by item|route` — 集計 (同フィルタ対応)
 - `trade diff <before> <after>` — 2 セーブ間 added / removed / changed / unchanged
+- `ships <save> --config-rda <path> --locale de` — Anno 117 の全船を名前・所有者 ID・所有者名・現在のルート ID と共に JSON 出力．所有者は船または `MetaID` の記録から取得．ゲームの `maindata/config.rda` が必要．`--locale` は `en` / `de` / `ja`．不明な所有者，未解決の名前，ルート ID がない場合は `null`．ルート ID の対応付けは同じ所有者の範囲で行う．
+- `user-texts <save>` — Anno 117 のセーブ内の表示テキストを JSON 出力．`key` は保存順の 8 バイトを 16 進表記，`text` は表示テキスト．島・船などの名前やゲーム生成名が混在し，分類や島への対応付けは行わない．異なるキーの同名は別々に出力する．
 - `tui <save>` — TUI 起動
 
 ### Parser

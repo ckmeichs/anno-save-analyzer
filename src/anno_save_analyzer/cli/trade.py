@@ -110,6 +110,7 @@ def list_trades(
                 else None
             ),
             "route_id": ev.route_id,
+            "route_name": ev.route_name,
             "session_id": ev.session_id,
             "island_name": ev.island_name,
             "source_method": ev.source_method,
@@ -165,6 +166,7 @@ def summary(
         [
             {
                 "route_id": s.route_id,
+                "route_name": s.route_name,
                 "partner_kind": s.partner_kind,
                 "bought": s.bought,
                 "sold": s.sold,

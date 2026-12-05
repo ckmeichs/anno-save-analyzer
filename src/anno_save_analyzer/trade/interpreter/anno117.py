@@ -25,6 +25,7 @@ from anno_save_analyzer.parser.filedb import (
     parse_tag_section,
 )
 
+from ..city_names import lookup_city_name
 from ..models import GameTitle, PartnerKind
 from .base import ExtractionContext, GameInterpreter, RawTradedGoodTriple
 
@@ -35,6 +36,11 @@ _PASSIVE_TRADE_ENTRIES = "PassiveTradeEntries"
 _TRADED_GOODS_TAG = "TradedGoods"
 _AREA_INFO_TAG = "AreaInfo"
 _CITY_NAME_ATTRIB = "CityName"
+_OWNER_PROFILE_ATTRIB = "OwnerProfile"
+_CITY_NAME_GUID_ATTRIB = "CityNameGuid"
+# ローカルプレイヤーの participant GUID．実測 (Autosave 1567) で全 session の
+# AreaInfo > OwnerProfile と ConditionManager の OwnerParticipantGUID が 41 で一致．
+_LOCAL_PLAYER_PROFILE = 41
 
 # 親階層の attrib name 候補．実測（rev 5 W-1 spike + 続報）に基づく．
 # Anno 117 では `Trader` という同名 attrib が文脈によって意味を変える：
@@ -92,6 +98,7 @@ def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoo
     # entry 配下の TradedGoods だけ yield することで NPC 同士の取引を除外する．
     in_area_info_depth = -1  # AreaInfo タグに入った時点の tag_stack 長
     area_entry_depth = -1  # 直下 <1> エントリの tag_stack 長
+    area_index = -1  # AreaInfo 内の <1> エントリ通し番号
     in_player_island = False
     current_island_name: str | None = None  # 現在の AreaInfo entry の CityName
 
@@ -120,6 +127,7 @@ def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoo
             ):
                 # 新しい AreaInfo > <1> エントリ開始
                 area_entry_depth = len(tag_stack)
+                area_index += 1
                 in_player_island = False
                 current_island_name = None
 
@@ -161,6 +169,19 @@ def _walk_inner_session(inner: bytes, session_idx: int) -> Iterator[RawTradedGoo
                     .replace("\u200b", "")
                     .strip()
                 )
+            elif (
+                area_entry_depth >= 0
+                and len(tag_stack) == area_entry_depth
+                and ev.name == _OWNER_PROFILE_ATTRIB
+                and not in_player_island
+                and _read_int32(ev.content) == _LOCAL_PLAYER_PROFILE
+            ):
+                # 新しいセーブ形式では CityName が無く，島名は CityNameGuid (texts の
+                # LineId) で持つ．所有者は OwnerProfile で識別し，名前が引けなければ連番．
+                in_player_island = True
+                guid_raw = attrib_stack[-1].get(_CITY_NAME_GUID_ATTRIB)
+                resolved = lookup_city_name(_read_int64(guid_raw)) if guid_raw else None
+                current_island_name = resolved or f"Island {area_index}"
 
             if in_traded_goods and traded_goods_depth >= 1:
                 # TradedGoods 直下の child (<1>) 配下に GoodGuid / GoodAmount / TotalPrice

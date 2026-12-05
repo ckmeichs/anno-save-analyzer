@@ -69,6 +69,21 @@ class TestTradeSummaryCommand:
         assert "passive" in kinds
 
 
+def test_route_names_in_list_and_summary(tmp_path: Path) -> None:
+    inner = make_inner_filedb(
+        {"route": [(7, 2088, 5, 0)], "passive": [(99, 2142, 1, -10)]},
+        route_names={7: "Olivenöl-Route"},
+    )
+    save = tmp_path / "named.bin"
+    save.write_bytes(wrap_as_outer([inner]))
+    for args in (["trade", "list"], ["trade", "summary", "--by", "route"]):
+        result = runner.invoke(app, [*args, str(save)])
+        assert result.exit_code == 0, result.output
+        rows = json.loads(result.stdout)
+        assert next(row for row in rows if row["route_id"] == "7")["route_name"] == "Olivenöl-Route"
+        assert next(row for row in rows if row["route_id"] is None)["route_name"] is None
+
+
 class TestUnsupportedFormatYet:
     """v0.3.0 Week 1 では JSON のみ対応．他は明示的に NotImplementedError．"""
 

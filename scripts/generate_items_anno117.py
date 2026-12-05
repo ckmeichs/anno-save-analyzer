@@ -162,6 +162,49 @@ def write_items_yaml(
     output.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def extract_city_name_ids(config_data: bytes) -> list[int]:
+    """assets.xml の全 ``<CityNames><Item><Name>`` (texts の LineId) を重複なしで返す．
+
+    セーブの ``AreaInfo > <1> > CityNameGuid`` (int64 LE) がこの LineId を指す．
+    """
+    parser = etree.XMLParser(huge_tree=True, recover=True)
+    root = etree.fromstring(config_data, parser=parser)
+    ids: set[int] = set()
+    for city_names in root.iter("CityNames"):
+        for name_el in city_names.iterfind("Item/Name"):
+            if name_el.text:
+                try:
+                    ids.add(int(name_el.text))
+                except ValueError:
+                    continue
+    return sorted(ids)
+
+
+def write_city_names_yaml(
+    ids: list[int],
+    text_map: dict[int, str],
+    output: Path,
+    locale: str,
+) -> int:
+    header = [
+        f"# Anno 117: Pax Romana — city (island) name dictionary ({locale}).",
+        "# Auto-generated from config.rda/assets.xml (CityNames) + texts_<lang>.xml",
+        "# by scripts/generate_items_anno117.py. Re-run after game updates.",
+        "",
+    ]
+    lines: list[str] = list(header)
+    written = 0
+    for lid in ids:
+        name = text_map.get(lid)
+        if not name:
+            continue
+        lines.append(f"{lid}: {_yaml_quote(name)}")
+        written += 1
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return written
+
+
 def _yaml_quote(s: str) -> str:
     escaped = s.replace("\\", "\\\\").replace('"', '\\"')
     return f'"{escaped}"'
@@ -209,12 +252,17 @@ def main() -> None:
 
     products = extract_products(assets_data)
     print(f"extracted {len(products)} Products")
+    city_ids = extract_city_name_ids(assets_data)
+    print(f"extracted {len(city_ids)} city name ids")
 
     for loc, text_map in text_maps.items():
         out = args.data_dir / f"items_anno117.{loc}.yaml"
         existing = load_existing_categories(out)
         write_items_yaml(products, text_map, out, loc, existing)
         print(f"  wrote {out}  ({len(text_map):,} text entries merged)")
+        city_out = args.data_dir / f"city_names_anno117.{loc}.yaml"
+        n = write_city_names_yaml(city_ids, text_map, city_out, loc)
+        print(f"  wrote {city_out}  ({n:,} city names)")
 
 
 if __name__ == "__main__":
