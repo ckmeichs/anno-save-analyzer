@@ -1,0 +1,394 @@
+# Anno 117: Pax Romana — item dictionary (de).
+# Auto-generated from config.rda/assets.xml + texts_<lang>.xml
+# by scripts/generate_items_anno117.py. Re-run after game updates.
+
+2063:
+  name: "Flachs"
+2068:
+  name: "Hafer"
+2069:
+  name: "Weizen"
+2070:
+  name: "Weintrauben"
+2071:
+  name: "Lavandula"
+2072:
+  name: "Oliven"
+2073:
+  name: "Schafe"
+2074:
+  name: "Schweine"
+2075:
+  name: "Pferde"
+2076:
+  name: "Honigwaben"
+2077:
+  name: "Holz"
+2078:
+  name: "Kalkstein"
+2079:
+  name: "Silbererz"
+2080:
+  name: "Eisenerz"
+2084:
+  name: "Rohmarmor"
+2085:
+  name: "Kohle"
+2086:
+  name: "Lehm"
+2087:
+  name: "Störe"
+2088:
+  name: "Sardinen"
+2089:
+  name: "Makrelen"
+2090:
+  name: "Salz"
+2091:
+  name: "Quarzsand"
+2093:
+  name: "Gerste"
+2094:
+  name: "Färberpflanzen"
+2097:
+  name: "Herzmuscheln"
+2099:
+  name: "Kupfererz"
+2100:
+  name: "Zinnerz"
+2101:
+  name: "Granitblöcke"
+2102:
+  name: "Schlamm"
+2103:
+  name: "Schilf"
+2105:
+  name: "Auerochsen"
+2106:
+  name: "Kleinvögel"
+2108:
+  name: "Aale"
+2110:
+  name: "Leder"
+2112:
+  name: "Austern"
+2115:
+  name: "Eisen"
+2117:
+  name: "Glas"
+2119:
+  name: "Mehl"
+2121:
+  name: "Stoffe"
+2123:
+  name: "Holzfurniere"
+2124:
+  name: "Farbstoffe"
+2126:
+  name: "Keltischgrün"
+2127:
+  name: "Bronze"
+2128:
+  name: "Unterbau"
+2129:
+  name: "Silber"
+2131:
+  name: "Malz"
+2132:
+  name: "Schmalz"
+2133:
+  name: "Vogelzungen"
+2135:
+  name: "Saiten"
+2136:
+  name: "Haferbrei"
+2137:
+  name: "Brot"
+2138:
+  name: "Wein"
+2139:
+  name: "Garum"
+2140:
+  name: "Austern mit Kaviar"
+2141:
+  name: "Tuniken"
+2142:
+  name: "Pilei"
+2143:
+  name: "Seife"
+2144:
+  name: "Sandalen"
+2145:
+  name: "Togen"
+2146:
+  name: "Halsketten"
+2147:
+  name: "Liegen"
+2149:
+  name: "Olivenöl"
+2150:
+  name: "Schrifttafeln"
+2151:
+  name: "Feines Glas"
+2152:
+  name: "Mosaike"
+2153:
+  name: "Käse"
+2154:
+  name: "Bier"
+2155:
+  name: "Vogelzungen in Aspik"
+2156:
+  name: "Fibeln"
+2157:
+  name: "Torques"
+2158:
+  name: "Hosen"
+2159:
+  name: "Schilfschuhe"
+2161:
+  name: "Umhänge"
+2162:
+  name: "Handspiegel"
+2163:
+  name: "Streitwägen"
+2166:
+  name: "Lyren"
+2169:
+  name: "Flechtwerk"
+2171:
+  name: "Seile"
+2172:
+  name: "Segel"
+2173:
+  name: "Waffen"
+2174:
+  name: "Bretter"
+2176:
+  name: "Ziegel"
+2178:
+  name: "Beton"
+2179:
+  name: "Marmor"
+2180:
+  name: "Tyrischer Purpur"
+2181:
+  name: "Liberti-Arbeitskraft"
+2184:
+  name: "Plebejer-Arbeitskraft"
+2185:
+  name: "Equites-Arbeitskraft"
+2186:
+  name: "Patrizier-Arbeitskraft"
+2192:
+  name: "Wanderer-Arbeitskraft"
+2196:
+  name: "Schmied-Arbeitskraft"
+2197:
+  name: "Ältesten-Arbeitskraft"
+2198:
+  name: "Mercator-Arbeitskraft"
+2199:
+  name: "Edelmänner-Arbeitskraft"
+2671:
+  name: "Markt"
+2677:
+  name: "Taberna"
+2678:
+  name: "Bibliothek"
+2679:
+  name: "Heiligtum"
+2680:
+  name: "Grammaticus"
+2681:
+  name: "Forum"
+2683:
+  name: "Theater"
+2684:
+  name: "Tempel"
+2685:
+  name: "Bäder"
+2686:
+  name: "Amphitheater"
+3158:
+  name: "Purpurschnecken"
+6706:
+  name: "Markt"
+6707:
+  name: "Wettkampfwiese"
+6708:
+  name: "Ältestenrat"
+6709:
+  name: "Sängerstube"
+6710:
+  name: "Fanum"
+7985:
+  name: "Salzkraut"
+8404:
+  name: "Ponys"
+8405:
+  name: "Würste"
+8420:
+  name: "Kammmuschelschalen"
+8558:
+  name: "Kaviar"
+8561:
+  name: "Sandarakholz"
+8562:
+  name: "Polster"
+8563:
+  name: "Mineralien"
+13810:
+  name: "Rüstungen"
+16200:
+  name: "Tempel"
+16201:
+  name: "Grammaticus"
+16202:
+  name: "Bäder"
+30724:
+  name: "Zisterne"
+30733:
+  name: "Zisterne"
+31694:
+  name: "Hanf"
+31695:
+  name: "Harz"
+31697:
+  name: "Golderz"
+31698:
+  name: "Gold"
+31700:
+  name: "Amphoren"
+31701:
+  name: "Kräuter"
+31702:
+  name: "Biber"
+31703:
+  name: "Salzlake"
+31704:
+  name: "Haarnetze"
+31706:
+  name: "Clanschilde"
+31707:
+  name: "Fellmützen"
+31708:
+  name: "Perücken"
+31709:
+  name: "Granit"
+31757:
+  name: "Aleatorium"
+31768:
+  name: "Rinderbraten"
+37132:
+  name: "Theater"
+37133:
+  name: "Aleatorium"
+55954:
+  name: "Trinkhörner"
+55955:
+  name: "Hügelgrab"
+55956:
+  name: "Heiliger Hain"
+91372:
+  name: "Officia-Baurecht"
+93770:
+  name: "Depot-Baurecht"
+93771:
+  name: "Schrein-Baurecht"
+108222:
+  name: "Auxiliareserven"
+108223:
+  name: "Bogenschützenreserven"
+108224:
+  name: "Kavalleriereserven"
+145102:
+  name: "Obsidian"
+145220:
+  name: "Figuren"
+145221:
+  name: "Latrunculispiele"
+149685:
+  name: "Kornleser-Arbeitskraft"
+150543:
+  name: "Töpfer-Arbeitskraft"
+150544:
+  name: "Priester-Arbeitskraft"
+150545:
+  name: "Schreiber-Arbeitskraft"
+150546:
+  name: "Gymnasiarch-Arbeitskraft"
+151674:
+  name: "Feuerstelle"
+151675:
+  name: "Apotheke"
+151676:
+  name: "Felsgrab"
+151677:
+  name: "Observatorium"
+151678:
+  name: "Sesamkapseln"
+151679:
+  name: "Granatäpfel"
+151680:
+  name: "Datteln"
+151683:
+  name: "Sangakühe"
+151684:
+  name: "Kamele"
+151685:
+  name: "Aegyptisch Blau"
+151686:
+  name: "Honigmilch"
+151687:
+  name: "Sesamöl"
+151688:
+  name: "Papyrus"
+151689:
+  name: "Gänsebraten"
+151690:
+  name: "Lotusblütentee"
+151691:
+  name: "Kayk"
+151692:
+  name: "Exquisite Fleischplatten"
+151693:
+  name: "Zierkragen"
+151694:
+  name: "Kollurion"
+151695:
+  name: "Schentis"
+151696:
+  name: "Kalasiris"
+151697:
+  name: "Duftöle"
+151698:
+  name: "Bademilch"
+151699:
+  name: "Talismane"
+151700:
+  name: "Öllampen"
+151701:
+  name: "Sistren"
+151702:
+  name: "Schreibgarnituren"
+151703:
+  name: "Elfenbeinschatullen"
+151704:
+  name: "Lehmziegel"
+151705:
+  name: "Kalksteinziegel"
+151706:
+  name: "Perlen"
+151712:
+  name: "Nilgänse"
+151713:
+  name: "Blaue Lotusblüten"
+151714:
+  name: "Flusspferde"
+152719:
+  name: "Hippodrom"
+155933:
+  name: "Restaurierte Pyramiden"
+1010017:
+  name: "Denare"

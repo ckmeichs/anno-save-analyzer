@@ -29,6 +29,11 @@ class TestItemDictionaryShipped:
         assert d[2077].display_name("ja") == "木材"
         assert d[2088].display_name("ja") == "イワシ"
 
+    def test_merges_german_locale(self) -> None:
+        d = ItemDictionary.load(GameTitle.ANNO_117, locales=["en", "de"])
+        assert d[2063].display_name("de") == "Flachs"
+        assert d[2077].display_name("de") == "Holz"
+
     def test_unknown_guid_creates_fallback_entry(self) -> None:
         d = ItemDictionary.load(GameTitle.ANNO_117)
         item = d[999_999]
