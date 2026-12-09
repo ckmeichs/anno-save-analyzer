@@ -163,9 +163,9 @@ def write_items_yaml(
 
 
 def extract_city_name_ids(config_data: bytes) -> list[int]:
-    """assets.xml の全 ``<CityNames><Item><Name>`` (texts の LineId) を重複なしで返す．
+    """Extract city-name text IDs from region definitions in assets.xml.
 
-    セーブの ``AreaInfo > <1> > CityNameGuid`` (int64 LE) がこの LineId を指す．
+    Saves store these IDs as ``AreaInfo > <1> > CityNameGuid`` (int64 LE).
     """
     parser = etree.XMLParser(huge_tree=True, recover=True)
     root = etree.fromstring(config_data, parser=parser)
@@ -177,6 +177,12 @@ def extract_city_name_ids(config_data: bytes) -> list[int]:
                     ids.add(int(name_el.text))
                 except ValueError:
                     continue
+    for name_el in root.iter("FirstHumanCityName"):
+        if name_el.text:
+            try:
+                ids.add(int(name_el.text))
+            except ValueError:
+                continue
     return sorted(ids)
 
 
@@ -186,16 +192,23 @@ def write_city_names_yaml(
     output: Path,
     locale: str,
 ) -> int:
+    existing: dict[int, str] = {}
+    if output.exists():
+        raw = yaml.safe_load(output.read_text(encoding="utf-8")) or {}
+        if not isinstance(raw, dict):
+            raise ValueError(f"{output}: expected a mapping at YAML root")
+        existing = {int(key): str(value) for key, value in raw.items()}
+
     header = [
         f"# Anno 117: Pax Romana — city (island) name dictionary ({locale}).",
-        "# Auto-generated from config.rda/assets.xml (CityNames) + texts_<lang>.xml",
+        "# Generated from assets.xml, known city IDs and texts_<lang>.xml",
         "# by scripts/generate_items_anno117.py. Re-run after game updates.",
         "",
     ]
     lines: list[str] = list(header)
     written = 0
-    for lid in ids:
-        name = text_map.get(lid)
+    for lid in sorted(set(ids) | existing.keys()):
+        name = text_map.get(lid) or existing.get(lid)
         if not name:
             continue
         lines.append(f"{lid}: {_yaml_quote(name)}")

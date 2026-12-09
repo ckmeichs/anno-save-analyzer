@@ -9,10 +9,10 @@ import pytest
 from typer.testing import CliRunner
 
 from anno_save_analyzer.cli import app
-from anno_save_analyzer.trade import ships
+from anno_save_analyzer.trade import save_export, ships
 from tests.cli.test_ships import _inner as ship_session
 from tests.parser.filedb.conftest import Event, minimal_v3
-from tests.trade.conftest import make_inner_filedb, make_profiled_inner
+from tests.trade.conftest import make_inner_filedb, make_profiled_inner, wrap_as_outer
 from tests.trade.test_routes import _ATTRIBS, _TAGS, _route, _task, _wrap_ca
 from tests.trade.test_storage import _build_storage_fixture
 
@@ -155,3 +155,28 @@ def test_export_failure_does_not_create_output(tmp_path: Path) -> None:
     assert result.exit_code != 0
     assert "--player-id" in result.output
     assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    ("city_guid", "locale", "expected"),
+    [
+        (-6906940481622024315, "de", "Sepat der Platanenwurzel"),
+        (-6899684776879136908, "de", "Sepat der Löwin"),
+        (-6907565412597162403, "de", "Nilopolis"),
+        (-6899684776879136908, "en", "Lioness-Fire Nome"),
+        (-6899684776879136908, "ja", "雌獅子の炎のノモス"),
+    ],
+)
+def test_export_resolves_aegyptus_island_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, city_guid: int, locale: str, expected: str
+) -> None:
+    inner = make_profiled_inner(city_guid=city_guid)
+    save = tmp_path / "save.bin"
+    save.write_bytes(wrap_as_outer([inner, inner, inner]))
+    monkeypatch.setattr(save_export, "ships_and_participant_names", lambda *args, **kwargs: ([], {}))
+
+    data = save_export.export_save(save, tmp_path / "config.rda", player_id=77, locale=locale)
+
+    assert data["sessions"][2]["name"] == "Aegyptus"
+    assert data["sessions"][2]["player_islands"][0]["resolved_name"] == expected
+    assert data["trade_events"][2]["island_name"] == expected

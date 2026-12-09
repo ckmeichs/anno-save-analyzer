@@ -131,7 +131,9 @@ def wrap_as_outer(inner_payloads: list[bytes]) -> bytes:
     return minimal_v3(tags=tags, attribs=attribs, events=events)
 
 
-def make_profiled_inner(*, order: str = "owner_first") -> bytes:
+def make_profiled_inner(
+    *, order: str = "owner_first", city_guid: int = -6902917056256401586
+) -> bytes:
     """Two owner-profile islands with identical trade data and a known city GUID."""
     tags = {2: "AreaInfo", 3: "PassiveTrade", 4: "History", 5: ROUTE, 6: "TradedGoods"}
     attribs = {
@@ -144,7 +146,7 @@ def make_profiled_inner(*, order: str = "owner_first") -> bytes:
 
     def island(owner: int, route: int) -> list[Event]:
         owner_attr: Event = ("A", 0x8001, struct.pack("<i", owner))
-        guid_attr: Event = ("A", 0x8002, struct.pack("<q", -6902917056256401586))
+        guid_attr: Event = ("A", 0x8002, struct.pack("<q", city_guid))
         attrs = [guid_attr, owner_attr] if order == "guid_first" else [owner_attr, guid_attr]
         trade: list[Event] = [
             ("T", 3),
