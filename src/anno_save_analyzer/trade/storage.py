@@ -33,6 +33,7 @@ trend rows を検証済．``Points`` は shift register で ``[-1]`` = 最新サ
 from __future__ import annotations
 
 import struct
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 
 from pydantic import BaseModel, Field, computed_field
@@ -136,6 +137,76 @@ def list_storage_trends(
     version = detect_version(inner_session)
     section = parse_tag_section(inner_session, version)
     return tuple(_iter_trends(inner_session, version, section, player_profile))
+
+
+def list_storage_capacities(
+    inner_session: bytes, *, player_profile: int | None = None
+) -> dict[str, int]:
+    """Return unambiguous warehouse capacities keyed by the raw island name."""
+    if not inner_session:
+        return {}
+    version = detect_version(inner_session)
+    section = parse_tag_section(inner_session, version)
+    stack: list[str] = []
+    areas: list[tuple[int, str | None]] = []
+    capacities: dict[int, list[int | None]] = defaultdict(list)
+    pending_id: int | None = None
+    entry_id: int | None = None
+    identity: IslandIdentity | None = None
+
+    for ev in iter_dom(inner_session, version, tag_section=section):
+        if ev.kind is EventKind.TAG:
+            stack.append(ev.name or f"<{ev.id_}>")
+            if stack == ["GameSessionManager", "AreaInfo"]:
+                pending_id = None
+            elif stack[:2] == ["GameSessionManager", "AreaInfo"] and len(stack) == 3:
+                entry_id, pending_id = pending_id, None
+                identity = IslandIdentity(player_profile)
+        elif ev.kind is EventKind.ATTRIB:
+            if stack == ["GameSessionManager", "AreaInfo"]:
+                pending_id = (
+                    int.from_bytes(ev.content, "little")
+                    if ev.name is None and len(ev.content) == 2 else None
+                )
+            elif identity is not None and len(stack) == 3:
+                identity.observe(ev.name, ev.content)
+            elif (
+                len(stack) == 8
+                and stack[:2] == ["GameSessionManager", "AreaManagers"]
+                and stack[2].startswith("AreaManager_")
+                and stack[3:] == ["AreaObjectManager", "GameObject", "objects", "<1>", "Warehouse"]
+                and ev.name == "StorageCapacityRegistered"
+            ):
+                suffix = stack[2][len("AreaManager_"):]
+                if suffix.isdecimal():
+                    capacities[int(suffix)].append(
+                        int.from_bytes(ev.content, "little", signed=True)
+                        if len(ev.content) == 4 else None
+                    )
+        elif stack:
+            if identity is not None and len(stack) == 3:
+                name = identity.player_name
+                if entry_id is not None:
+                    areas.append((entry_id, name.replace("\u200b", "").strip() if name else None))
+                identity = None
+                entry_id = None
+            if stack == ["GameSessionManager", "AreaInfo"]:
+                pending_id = None
+            stack.pop()
+
+    id_counts = Counter(area_id for area_id, _ in areas)
+    name_counts = Counter(name for _, name in areas if name)
+    result: dict[str, int] = {}
+    for area_id, name in areas:
+        values = capacities.get(area_id, [])
+        positive = [value for value in values if value is not None and value > 0]
+        if (
+            name and id_counts[area_id] == 1 and name_counts[name] == 1
+            and len(positive) == 1
+            and all(value is not None and value >= 0 for value in values)
+        ):
+            result[name] = positive[0]
+    return result
 
 
 def _iter_trends(

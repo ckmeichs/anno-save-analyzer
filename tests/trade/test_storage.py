@@ -13,6 +13,7 @@ from anno_save_analyzer.trade.storage import (
     IslandStorageTrend,
     PointSeries,
     group_by_island,
+    list_storage_capacities,
     list_storage_trends,
 )
 from tests.parser.filedb.conftest import Event, minimal_v3
@@ -88,6 +89,67 @@ def _build_storage_fixture(
         events.append(("X",))  # close AreaInfo > <1>
     events.append(("X",))  # close AreaInfo
     return minimal_v3(tags=tags, attribs=attribs, events=events)
+
+
+def _capacity_fixture(
+    islands: list[tuple[int | None, str, int]],
+    warehouses: dict[int, list[int]],
+) -> bytes:
+    tags = {
+        2: "GameSessionManager", 3: "AreaInfo", 4: "AreaManagers",
+        5: "AreaObjectManager", 6: "GameObject", 7: "objects", 8: "Warehouse",
+        9: "AreaEconomy", 10: "StorageTrends", 11: "Points",
+    }
+    attrs = {
+        0x8001: "CityName", 0x8002: "OwnerProfile",
+        0x8003: "StorageCapacityRegistered", 0x8004: "LastPointTime",
+        0x8005: "Estimation", 0x8006: "capacity", 0x8007: "size",
+    }
+    events: list[Event] = [("T", 2), ("T", 3)]
+    for area_id, name, owner in islands:
+        if area_id is not None:
+            events.append(("A", 0x8FFF, struct.pack("<H", area_id)))
+        events.extend([
+            ("T", 1), ("A", 0x8001, name.encode("utf-16-le")),
+            ("A", 0x8002, struct.pack("<i", owner)),
+            ("T", 9), ("T", 10), ("A", 0x8FFF, struct.pack("<i", 2088)),
+            ("T", 1), ("A", 0x8004, struct.pack("<q", 10)),
+            ("A", 0x8005, struct.pack("<i", 0)), ("T", 11),
+            ("A", 0x8006, struct.pack("<q", 120)),
+            ("A", 0x8007, struct.pack("<q", 1)),
+            ("A", 0x8FFF, struct.pack("<i", 30)),
+            ("X",), ("X",), ("X",), ("X",), ("X",),
+        ])
+    events.extend([("X",), ("T", 4)])
+    for index, (area_id, values) in enumerate(warehouses.items(), start=20):
+        tags[index] = f"AreaManager_{area_id}"
+        events.extend([("T", index), ("T", 5), ("T", 6), ("T", 7)])
+        for value in values:
+            events.extend([
+                ("T", 1), ("T", 8), ("A", 0x8003, struct.pack("<i", value)),
+                ("X",), ("X",),
+            ])
+        events.extend([("X",), ("X",), ("X",), ("X",)])
+    events.extend([("X",), ("X",)])
+    return minimal_v3(tags, attrs, events)
+
+
+def test_storage_capacities_are_mapped_to_player_islands() -> None:
+    inner = _capacity_fixture(
+        [(1, "A", 41), (2, "B", 41), (3, "NPC", 42), (None, "Missing", 41)],
+        {1: [75, 0], 2: [150], 3: [500]},
+    )
+    assert list_storage_capacities(inner, player_profile=41) == {"A": 75, "B": 150}
+    assert list_storage_capacities(b"", player_profile=41) == {}
+
+
+def test_storage_capacities_reject_ambiguous_values_and_identities() -> None:
+    inner = _capacity_fixture(
+        [(1, "A", 41), (2, "B", 41), (3, "Duplicate", 41),
+         (4, "Duplicate", 41), (5, "E", 41), (5, "NPC", 42)],
+        {1: [75, 25], 2: [0], 3: [75], 4: [150], 5: [75]},
+    )
+    assert list_storage_capacities(inner, player_profile=41) == {}
 
 
 class TestListStorageTrendsHappy:

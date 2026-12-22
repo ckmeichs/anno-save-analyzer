@@ -20,11 +20,12 @@ from .extract import extract_from_outer, load_outer_filedb
 from .interpreter.anno117 import _area_attributes
 from .items import ItemDictionary
 from .models import GameTitle
+from .population import list_island_population
 from .participants import list_participants
 from .routes import list_trade_routes
 from .sessions import session_key_for
 from .ships import ships_and_participant_names
-from .storage import list_storage_trends
+from .storage import list_storage_capacities, list_storage_trends
 from .user_texts import extract_user_texts
 
 
@@ -98,6 +99,7 @@ def export_save(
     for index, inner in enumerate(sessions):
         key = session_key_for(GameTitle.ANNO_117, index)
         island_names = _resolved_island_names(inner, player_id, locale)
+        storage_capacities = list_storage_capacities(inner, player_profile=player_id)
         session_data.append(
             {
                 "session_id": str(index),
@@ -126,12 +128,22 @@ def export_save(
                 "storage_trends": [
                     {
                         **trend.model_dump(mode="json"),
+                        "storage_capacity": storage_capacities.get(trend.island_name),
                         "product_name": items[trend.product_guid].display_name(locale),
                         "resolved_island_name": island_names.get(
                             trend.island_name, trend.island_name
                         ),
                     }
                     for trend in list_storage_trends(inner, player_profile=player_id)
+                ],
+                "population": [
+                    row
+                    for row in list_island_population(
+                        inner,
+                        player_profile=player_id,
+                        config_rda=config_rda,
+                        locale=locale,
+                    )
                 ],
             }
         )

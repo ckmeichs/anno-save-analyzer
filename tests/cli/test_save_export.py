@@ -14,7 +14,7 @@ from tests.cli.test_ships import _inner as ship_session
 from tests.parser.filedb.conftest import Event, minimal_v3
 from tests.trade.conftest import make_inner_filedb, make_profiled_inner, wrap_as_outer
 from tests.trade.test_routes import _ATTRIBS, _TAGS, _route, _task, _wrap_ca
-from tests.trade.test_storage import _build_storage_fixture
+from tests.trade.test_storage import _capacity_fixture
 
 
 def _save() -> bytes:
@@ -36,7 +36,7 @@ def _save() -> bytes:
     }
     sessions = [
         make_profiled_inner(order="after_trade"),
-        _build_storage_fixture(islands=[("Lager", [(2088, [2, 4])])]),
+        _capacity_fixture([(15, "Lager", 77)], {15: [75, 0]}),
         ship_session(),
         make_inner_filedb({"passive": [(42, 2088, -1, 10)]}),
         minimal_v3(_TAGS, _ATTRIBS, _wrap_ca([_route(tasks=[_task(1, 2, 2088, 3)])])),
@@ -121,7 +121,9 @@ def test_export_json_combines_interpreted_data(
     assert data["trade_summary_by_item"][0]["event_count"] == 2
     assert any(row["route_id"] == "7" for row in data["trade_summary_by_route"])
     assert data["sessions"][0]["player_islands"][0]["resolved_name"] == "Penthesilea"
-    assert data["sessions"][1]["storage_trends"][0]["points"]["samples"] == [2, 4]
+    assert data["sessions"][1]["storage_trends"][0]["points"]["samples"] == [30]
+    assert data["sessions"][1]["storage_trends"][0]["points"]["capacity"] == 120
+    assert data["sessions"][1]["storage_trends"][0]["storage_capacity"] == 75
     assert data["sessions"][1]["storage_trends"][0]["product_name"] == "Sardines"
     assert (
         data["sessions"][4]["trade_route_definitions"][0]["tasks"][0]["product_name"] == "Sardines"
