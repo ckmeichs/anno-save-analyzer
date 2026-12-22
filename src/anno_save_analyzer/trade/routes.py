@@ -39,6 +39,10 @@ _TO_ATTRIB = "To"
 _PRODUCT_ATTRIB = "Product"
 _BALANCE_ATTRIB = "Balance"
 
+_SESSION_TRADE_ROUTE_MANAGER_TAG = "SessionTradeRouteManager"
+_ROUTE_MAP_TAG = "RouteMap"
+_STATIONS_TAG = "Stations"
+
 
 @dataclass(frozen=True)
 class TransportTask:
@@ -69,6 +73,28 @@ class TradeRouteDef:
     tasks: tuple[TransportTask, ...]
 
 
+@dataclass(frozen=True)
+class GlobalTradeRouteStation:
+    """A station in the save-wide trade-route map."""
+
+    station_id: int
+    area_id: int
+    trade_route_id: int | None
+    route_owner: int | None
+    area_owner: int | None
+    has_trade_rights: bool | None
+
+
+@dataclass(frozen=True)
+class GlobalTradeRoute:
+    """A route-map entry stored outside individual session payloads."""
+
+    route_id: int
+    name: str | None
+    owner: int | None
+    stations: tuple[GlobalTradeRouteStation, ...]
+
+
 def list_trade_routes(inner_session: bytes) -> tuple[TradeRouteDef, ...]:
     """内側 Session FileDB から登録済貿易ルートを全件抽出．
 
@@ -83,6 +109,182 @@ def list_trade_routes(inner_session: bytes) -> tuple[TradeRouteDef, ...]:
     if tag_ids is None:
         return ()
     return tuple(_iter_routes(inner_session, version, section, tag_ids))
+
+
+def list_global_trade_routes(outer_save: bytes) -> tuple[GlobalTradeRoute, ...]:
+    """List save-wide routes from ``SessionTradeRouteManager > RouteMap``."""
+    if not outer_save:
+        return ()
+    version = detect_version(outer_save)
+    section = parse_tag_section(outer_save, version)
+    tag_ids = _resolve_global_tag_ids(section)
+    if tag_ids is None:
+        return ()
+    return tuple(_iter_global_routes(outer_save, version, section, tag_ids))
+
+
+def _resolve_global_tag_ids(section: TagSection) -> tuple[int, int, int] | None:
+    def find(name: str) -> int | None:
+        return next(
+            (tag_id for tag_id, tag_name in section.tags.entries.items() if tag_name == name),
+            None,
+        )
+
+    manager_id = find(_SESSION_TRADE_ROUTE_MANAGER_TAG)
+    route_map_id = find(_ROUTE_MAP_TAG)
+    stations_id = find(_STATIONS_TAG)
+    if manager_id is None or route_map_id is None or stations_id is None:
+        return None
+    return manager_id, route_map_id, stations_id
+
+
+def _iter_global_routes(
+    outer: bytes,
+    version: FileDBVersion,
+    section: TagSection,
+    tag_ids: tuple[int, int, int],
+) -> Iterator[GlobalTradeRoute]:
+    manager_id, route_map_id, stations_id = tag_ids
+    stack: list[int] = []
+    manager_depth: int | None = None
+    route_map_depth: int | None = None
+    route_depth: int | None = None
+    stations_depth: int | None = None
+    station_depth: int | None = None
+    route_bucket: dict[str, int | str] = {}
+    station_bucket: dict[str, int | bool] = {}
+    stations: list[GlobalTradeRouteStation] = []
+
+    for event in iter_dom(outer, version, tag_section=section):
+        if event.kind is EventKind.TAG:
+            stack.append(event.id_)
+            depth = len(stack)
+            if event.id_ == manager_id and manager_depth is None:
+                manager_depth = depth
+            elif (
+                manager_depth is not None
+                and event.id_ == route_map_id
+                and route_map_depth is None
+                and depth == manager_depth + 1
+            ):
+                route_map_depth = depth
+            elif route_map_depth is not None and depth == route_map_depth + 1:
+                route_depth = depth
+                route_bucket = {}
+                stations = []
+            elif (
+                route_depth is not None
+                and event.id_ == stations_id
+                and stations_depth is None
+                and depth == route_depth + 1
+            ):
+                stations_depth = depth
+            elif stations_depth is not None and depth == stations_depth + 1:
+                station_depth = depth
+                station_bucket = {}
+            continue
+
+        if event.kind is EventKind.ATTRIB:
+            if station_depth is not None and len(stack) == station_depth:
+                _capture_global_station_attrib(station_bucket, event.name, event.content)
+            elif route_depth is not None and len(stack) == route_depth:
+                _capture_global_route_attrib(route_bucket, event.name, event.content)
+            continue
+
+        if not stack:
+            continue
+        closing_depth = len(stack)
+        if station_depth is not None and closing_depth == station_depth:
+            station = _build_global_station(station_bucket)
+            if station is not None:
+                stations.append(station)
+            station_depth = None
+        elif stations_depth is not None and closing_depth == stations_depth:
+            stations_depth = None
+        elif route_depth is not None and closing_depth == route_depth:
+            route = _build_global_route(route_bucket, tuple(stations))
+            if route is not None:
+                yield route
+            route_depth = None
+        elif route_map_depth is not None and closing_depth == route_map_depth:
+            route_map_depth = None
+        elif manager_depth is not None and closing_depth == manager_depth:
+            manager_depth = None
+        stack.pop()
+
+
+def _capture_global_route_attrib(
+    bucket: dict[str, int | str], name: str | None, content: bytes
+) -> None:
+    if name == "ID":
+        value = _as_i32(content)
+        if value is not None:
+            bucket["route_id"] = value
+    elif name == "Name":
+        bucket["name"] = content.decode("utf-16-le", errors="replace").rstrip("\x00")
+    elif name == "Owner":
+        value = _as_i32(content)
+        if value is not None:
+            bucket["owner"] = value
+def _capture_global_station_attrib(
+    bucket: dict[str, int | bool], name: str | None, content: bytes
+) -> None:
+    if name == "StationID":
+        value = _as_i32(content)
+        if value is not None:
+            bucket["station_id"] = value
+    elif name == "AreaID":
+        value = _as_u16(content)
+        if value is not None:
+            bucket["area_id"] = value
+    elif name == "TradeRouteID":
+        value = _as_i32(content)
+        if value is not None:
+            bucket["trade_route_id"] = value
+    elif name == "RouteOwner":
+        value = _as_i32(content)
+        if value is not None:
+            bucket["route_owner"] = value
+    elif name == "AreaOwner":
+        value = _as_i32(content)
+        if value is not None:
+            bucket["area_owner"] = value
+    elif name == "HasTradeRights" and content:
+        bucket["has_trade_rights"] = content[0] != 0
+
+
+def _build_global_station(
+    bucket: dict[str, int | bool],
+) -> GlobalTradeRouteStation | None:
+    if "station_id" not in bucket or "area_id" not in bucket:
+        return None
+    return GlobalTradeRouteStation(
+        station_id=int(bucket["station_id"]),
+        area_id=int(bucket["area_id"]),
+        trade_route_id=_optional_int(bucket.get("trade_route_id")),
+        route_owner=_optional_int(bucket.get("route_owner")),
+        area_owner=_optional_int(bucket.get("area_owner")),
+        has_trade_rights=(
+            bool(bucket["has_trade_rights"])
+            if "has_trade_rights" in bucket
+            else None
+        ),
+    )
+
+
+def _build_global_route(
+    bucket: dict[str, int | str], stations: tuple[GlobalTradeRouteStation, ...]
+) -> GlobalTradeRoute | None:
+    route_id = _optional_int(bucket.get("route_id"))
+    if route_id is None or not stations:
+        return None
+    raw_name = bucket.get("name")
+    return GlobalTradeRoute(
+        route_id=route_id,
+        name=raw_name if isinstance(raw_name, str) else None,
+        owner=_optional_int(bucket.get("owner")),
+        stations=stations,
+    )
 
 
 def _resolve_tag_ids(section: TagSection) -> tuple[int, int, int, int | None] | None:
@@ -252,3 +454,7 @@ def _as_u16(buf: bytes) -> int | None:
     if len(buf) >= 2:
         return struct.unpack_from("<H", buf, 0)[0]
     return None
+
+
+def _optional_int(value: int | bool | str | None) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None

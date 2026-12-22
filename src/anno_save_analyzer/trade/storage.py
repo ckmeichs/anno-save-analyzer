@@ -202,10 +202,10 @@ def list_storage_capacities(
         positive = [value for value in values if value is not None and value > 0]
         if (
             name and id_counts[area_id] == 1 and name_counts[name] == 1
-            and len(positive) == 1
+            and positive
             and all(value is not None and value >= 0 for value in values)
         ):
-            result[name] = positive[0]
+            result[name] = sum(positive)
     return result
 
 

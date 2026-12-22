@@ -137,9 +137,9 @@ def _capacity_fixture(
 def test_storage_capacities_are_mapped_to_player_islands() -> None:
     inner = _capacity_fixture(
         [(1, "A", 41), (2, "B", 41), (3, "NPC", 42), (None, "Missing", 41)],
-        {1: [75, 0], 2: [150], 3: [500]},
+        {1: [75, 0], 2: [150, 0, 100], 3: [500]},
     )
-    assert list_storage_capacities(inner, player_profile=41) == {"A": 75, "B": 150}
+    assert list_storage_capacities(inner, player_profile=41) == {"A": 75, "B": 250}
     assert list_storage_capacities(b"", player_profile=41) == {}
 
 
@@ -147,7 +147,7 @@ def test_storage_capacities_reject_ambiguous_values_and_identities() -> None:
     inner = _capacity_fixture(
         [(1, "A", 41), (2, "B", 41), (3, "Duplicate", 41),
          (4, "Duplicate", 41), (5, "E", 41), (5, "NPC", 42)],
-        {1: [75, 25], 2: [0], 3: [75], 4: [150], 5: [75]},
+        {1: [75, -25], 2: [0], 3: [75], 4: [150], 5: [75]},
     )
     assert list_storage_capacities(inner, player_profile=41) == {}
 

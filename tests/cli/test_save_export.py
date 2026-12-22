@@ -36,7 +36,7 @@ def _save() -> bytes:
     }
     sessions = [
         make_profiled_inner(order="after_trade"),
-        _capacity_fixture([(15, "Lager", 77)], {15: [75, 0]}),
+        _capacity_fixture([(15, "Lager", 77)], {15: [150, 0, 100]}),
         ship_session(),
         make_inner_filedb({"passive": [(42, 2088, -1, 10)]}),
         minimal_v3(_TAGS, _ATTRIBS, _wrap_ca([_route(tasks=[_task(1, 2, 2088, 3)])])),
@@ -72,6 +72,82 @@ def _save() -> bytes:
             ("X",),
         ]
     )
+    return minimal_v3(tags, attrs, events)
+
+
+def _route_map_save() -> bytes:
+    def area_session(area_id: int, name: str) -> bytes:
+        return minimal_v3(
+            {2: "GameSessionManager", 3: "AreaInfo"},
+            {0x8001: "CityName", 0x8002: "OwnerProfile"},
+            [
+                ("T", 2),
+                ("T", 3),
+                ("A", 0x8000, area_id.to_bytes(2, "little")),
+                ("T", 1),
+                ("A", 0x8001, name.encode("utf-16-le")),
+                ("A", 0x8002, (41).to_bytes(4, "little", signed=True)),
+                ("X",),
+                ("X",),
+                ("X",),
+            ],
+        )
+
+    tags = {
+        1: "SessionData",
+        2: "SessionTradeRouteManager",
+        3: "RouteMap",
+        4: "Stations",
+    }
+    attrs = {
+        0x8001: "BinaryData",
+        0x8002: "ID",
+        0x8003: "Name",
+        0x8004: "Owner",
+        0x8005: "Ships",
+        0x8006: "StationID",
+        0x8007: "AreaID",
+        0x8008: "TradeRouteID",
+        0x8009: "RouteOwner",
+        0x800A: "AreaOwner",
+        0x800B: "HasTradeRights",
+    }
+    events: list[Event] = []
+    for inner in (area_session(8833, "Proventus"), area_session(8643, "Prydein")):
+        events.extend([("T", 1), ("A", 0x8001, inner), ("X",)])
+
+    def add_route(route_id: int, name: str, owner: int, area_ids: list[int]) -> None:
+        events.extend(
+            [
+                ("T", 1),
+                ("A", 0x8002, route_id.to_bytes(4, "little", signed=True)),
+                ("A", 0x8003, name.encode("utf-16-le")),
+                ("A", 0x8004, owner.to_bytes(4, "little", signed=True)),
+                ("A", 0x8005, (1).to_bytes(8, "little", signed=True)),
+                ("T", 4),
+            ]
+        )
+        for station_id, area_id in enumerate(area_ids, start=1):
+            events.extend(
+                [
+                    ("T", 1),
+                    ("A", 0x8006, station_id.to_bytes(4, "little", signed=True)),
+                    ("A", 0x8007, area_id.to_bytes(2, "little")),
+                    ("A", 0x8008, route_id.to_bytes(4, "little", signed=True)),
+                    ("A", 0x8009, owner.to_bytes(4, "little", signed=True)),
+                    ("A", 0x800A, (41).to_bytes(4, "little", signed=True)),
+                    ("A", 0x800B, b"\x01"),
+                    ("X",),
+                ]
+            )
+        events.extend([("X",), ("X",)])
+
+    events.extend([("T", 2), ("T", 3)])
+    add_route(58, "Käse Pro - Pry", 41, [8833, 8643])
+    add_route(59, "Unbekannt", 41, [12345])
+    add_route(61, "Einzelstation", 41, [8833])
+    add_route(60, "Andere Route", 42, [8833, 8643])
+    events.extend([("X",), ("X",)])
     return minimal_v3(tags, attrs, events)
 
 
@@ -123,7 +199,7 @@ def test_export_json_combines_interpreted_data(
     assert data["sessions"][0]["player_islands"][0]["resolved_name"] == "Penthesilea"
     assert data["sessions"][1]["storage_trends"][0]["points"]["samples"] == [30]
     assert data["sessions"][1]["storage_trends"][0]["points"]["capacity"] == 120
-    assert data["sessions"][1]["storage_trends"][0]["storage_capacity"] == 75
+    assert data["sessions"][1]["storage_trends"][0]["storage_capacity"] == 250
     assert data["sessions"][1]["storage_trends"][0]["product_name"] == "Sardines"
     assert (
         data["sessions"][4]["trade_route_definitions"][0]["tasks"][0]["product_name"] == "Sardines"
@@ -143,6 +219,41 @@ def test_export_json_combines_interpreted_data(
     )
     assert exists.exit_code != 0
     assert output.read_bytes() == previous
+
+
+def test_export_resolves_global_trade_routes_across_sessions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save_export_data = _route_map_save()
+    save = tmp_path / "save.bin"
+    save.touch()
+    config = tmp_path / "config.rda"
+    config.touch()
+    monkeypatch.setattr(save_export, "load_outer_filedb", lambda _path: save_export_data)
+    monkeypatch.setattr(save_export.ItemDictionary, "load", lambda *args, **kwargs: {})
+    monkeypatch.setattr(
+        save_export, "ships_and_participant_names", lambda *args, **kwargs: ([], {})
+    )
+
+    data = save_export.export_save(save, config, player_id=41, locale="de")
+
+    assert len(data["global_trade_routes"]) == 3
+    cross_session, unresolved, single_station = data["global_trade_routes"]
+    assert cross_session["route_id"] == 58
+    assert cross_session["name"] == "Käse Pro - Pry"
+    assert cross_session["cross_session"] is True
+    assert [
+        (station["area_id"], station["island_name"], station["session_name"])
+        for station in cross_session["stations"]
+    ] == [
+        (8833, "Proventus", "Latium"),
+        (8643, "Prydein", "Albion"),
+    ]
+    assert unresolved["route_id"] == 59
+    assert unresolved["cross_session"] is None
+    assert unresolved["stations"][0]["island_name"] is None
+    assert single_station["route_id"] == 61
+    assert single_station["cross_session"] is None
 
 
 def test_export_failure_does_not_create_output(tmp_path: Path) -> None:

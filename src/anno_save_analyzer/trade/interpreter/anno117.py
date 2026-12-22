@@ -90,23 +90,39 @@ def _area_attributes(inner: bytes, section: TagSection) -> list[dict[str, bytes]
     stack: list[str] = []
     area_depth = -1
     entry_depth = -1
+    pending_area_id: bytes | None = None
     entries: list[dict[str, bytes]] = []
     for event in iter_dom(inner, detect_version(inner), tag_section=section):
         if event.kind is EventKind.TAG:
             stack.append(event.name or f"<{event.id_}>")
             if stack[-1] == _AREA_INFO_TAG and area_depth < 0:
                 area_depth = len(stack)
+                pending_area_id = None
             elif area_depth >= 0 and entry_depth < 0 and len(stack) == area_depth + 1:
                 entry_depth = len(stack)
-                entries.append({})
-        elif event.kind is EventKind.ATTRIB and entry_depth >= 0 and len(stack) == entry_depth:
-            if event.name in (_CITY_NAME_ATTRIB, _OWNER_PROFILE_ATTRIB, _CITY_NAME_GUID_ATTRIB):
+                entries.append({"AreaID": pending_area_id} if pending_area_id is not None else {})
+                pending_area_id = None
+        elif event.kind is EventKind.ATTRIB:
+            if (
+                area_depth >= 0
+                and entry_depth < 0
+                and len(stack) == area_depth
+                and event.name is None
+                and len(event.content) == 2
+            ):
+                pending_area_id = event.content
+            elif entry_depth >= 0 and len(stack) == entry_depth and event.name in (
+                _CITY_NAME_ATTRIB,
+                _OWNER_PROFILE_ATTRIB,
+                _CITY_NAME_GUID_ATTRIB,
+            ):
                 entries[-1][event.name] = event.content
         elif event.kind is EventKind.TERMINATOR and stack:
             if len(stack) == entry_depth:
                 entry_depth = -1
             if len(stack) == area_depth:
                 area_depth = -1
+                pending_area_id = None
             stack.pop()
     return entries
 

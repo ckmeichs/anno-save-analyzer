@@ -32,7 +32,14 @@ from .models import (
     TradeEvent,
     TradingPartner,
 )
-from .routes import TradeRouteDef, TransportTask, list_trade_routes
+from .routes import (
+    GlobalTradeRoute,
+    GlobalTradeRouteStation,
+    TradeRouteDef,
+    TransportTask,
+    list_global_trade_routes,
+    list_trade_routes,
+)
 from .storage import (
     IslandStorageTrend,
     PointSeries,
@@ -42,6 +49,8 @@ from .storage import (
 
 __all__ = [
     "GameTitle",
+    "GlobalTradeRoute",
+    "GlobalTradeRouteStation",
     "Item",
     "IslandStorageTrend",
     "ItemDelta",
@@ -70,6 +79,7 @@ __all__ = [
     "inventory_to_csv",
     "items_to_csv",
     "list_storage_trends",
+    "list_global_trade_routes",
     "list_trade_routes",
     "partners_for_item",
     "routes_to_csv",

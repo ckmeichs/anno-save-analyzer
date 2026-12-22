@@ -20,6 +20,7 @@ Anno saves are matryoshka-style containers:
 3. FileDB V3 binary after decompression
 4. `<SessionData><BinaryData>` — re-embedded full FileDB V3 documents, one per game session (Latium, Albion, Old World, …)
 5. Inside each session: `AreaInfo`, `PassiveTrade > History`, `ConstructionAI > TradeRoute`, …
+6. Save-wide route-map entries live outside those session payloads under `SessionTradeRouteManager > RouteMap`.
 
 This project peels every layer natively in Python and turns the raw trade events into things players actually want: aggregated ledgers, partner breakdowns, cumulative charts, sparklines, and snapshot diffs between saves.
 
@@ -55,13 +56,13 @@ This project peels every layer natively in Python and turns the raw trade events
 - `players <save>` — list player profile IDs and company names from an Anno 117 save
 - `ships <save> --config-rda <path>` — list Anno 117 ships and resolve their names from the game's text archive
 - `user-texts <save>` — list the unclassified saved display texts in an Anno 117 save
-- `export-json <save> <output> --config-rda <path>` — write interpreted Anno 117 save data to a JSON file
+- `export-json <save> <output> --config-rda <path>` — write interpreted Anno 117 save data to a JSON file, including player-owned routes from the global route map with station AreaIDs resolved to sessions and islands where unambiguous
 - `tui <save>` — launch the Textual viewer
 
 ### Parser
 
 - **RDA V2.2** container parser (clean-room port of [@lysannschlegel/RDAExplorer](https://github.com/lysannschlegel/RDAExplorer)). Handles both `.a7s` and `.a8s`.
-- **FileDB V3** streaming DOM with tag/attrib dictionaries, recursive `SessionData` extraction, AreaManager/island enumeration.
+- **FileDB V3** streaming DOM with tag/attrib dictionaries, recursive `SessionData` extraction, AreaManager/island enumeration, and save-wide route-map parsing.
 - **Anno 117 interpreter** for `PassiveTrade > History > {TradeRouteEntries,PassiveTradeEntries}` and `ConstructionAI > TradeRoute > TradeRoutes` (idle route enumeration).
 - NPC-vs-NPC trades are filtered using `AreaInfo > CityName` in older saves or the supplied player profile ID in newer saves.
 
